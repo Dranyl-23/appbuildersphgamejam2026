@@ -23,7 +23,10 @@ export interface ProceduralTexturePack {
   cliffRock: DynamicTexture;
   pineNeedle: DynamicTexture;
   sleighFiligree: DynamicTexture;
+  sleighFiligreeBump: DynamicTexture;
   reindeerFur: DynamicTexture;
+  reindeerFurBump: DynamicTexture;
+  santaVelvetBump: DynamicTexture;
   parolCapiz: DynamicTexture;
   giftWrapPaper: DynamicTexture;
   giftWrapBump: DynamicTexture;
@@ -288,33 +291,71 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     twilightCloud.update();
   }
 
-  // 6. Sweeping Golden Stardust Ribbon Trail Texture (iconic og-image.jpg magic stream!)
-  const stardustRibbon = track(new DynamicTexture('stardustRibbonTex', { width: 512, height: 128 }, scene, false));
+  // 6. Sweeping Luminous Golden Stardust Magic Stream Texture (rich og-image.jpg swirling galaxy ribbon!)
+  const stardustRibbon = track(new DynamicTexture('stardustRibbonTex', { width: 512, height: 256 }, scene, false));
   {
-    const ctx = stardustRibbon.getContext();
-    ctx.clearRect(0, 0, 512, 128);
-    // Horizontal fade from bright sleigh head (right) to vanishing stardust tail (left)
+    const ctx = stardustRibbon.getContext() as unknown as CanvasRenderingContext2D;
+    ctx.clearRect(0, 0, 512, 256);
+
+    // Rich golden-amber gossamer nebula core tapering gracefully toward tail (left -> right = tail -> sleigh)
     for (let x = 0; x < 512; x += 2) {
-      const along = Math.pow(x / 512, 0.85);
-      const g = ctx.createLinearGradient(0, 0, 0, 128);
-      g.addColorStop(0.0, 'rgba(255, 210, 95, 0)');
-      g.addColorStop(0.28, `rgba(255, 198, 72, ${0.28 * along})`);
-      g.addColorStop(0.5, `rgba(255, 248, 205, ${0.88 * along})`);
-      g.addColorStop(0.72, `rgba(255, 198, 72, ${0.28 * along})`);
-      g.addColorStop(1.0, 'rgba(255, 210, 95, 0)');
+      const u = x / 512;
+      const along = Math.pow(u, 0.72) * (1 - Math.pow(Math.max(0, (u - 0.92) / 0.08), 2));
+      const g = ctx.createLinearGradient(0, 0, 0, 256);
+      g.addColorStop(0.0, 'rgba(255, 168, 32, 0)');
+      g.addColorStop(0.18, `rgba(255, 174, 42, ${0.18 * along})`);
+      g.addColorStop(0.38, `rgba(255, 214, 96, ${0.52 * along})`);
+      g.addColorStop(0.5, `rgba(255, 250, 216, ${0.95 * along})`);
+      g.addColorStop(0.62, `rgba(255, 214, 96, ${0.52 * along})`);
+      g.addColorStop(0.82, `rgba(255, 174, 42, ${0.18 * along})`);
+      g.addColorStop(1.0, 'rgba(255, 168, 32, 0)');
       ctx.fillStyle = g;
-      ctx.fillRect(x, 0, 3, 128);
+      ctx.fillRect(x, 0, 3, 256);
     }
-    // Embedded glittering star motes along the ribbon
-    for (let i = 0; i < 160; i++) {
-      const px = (i * 53) % 512;
-      const py = 16 + ((i * 37) % 96);
-      const alpha = (px / 512) * 0.9;
-      const rad = i % 5 === 0 ? 3.2 : 1.6;
-      ctx.fillStyle = `rgba(255, 250, 220, ${alpha})`;
+
+    // Braided intertwining magic light filaments weaving along the ribbon
+    for (let strand = 0; strand < 3; strand++) {
       ctx.beginPath();
-      ctx.arc(px, py, rad, 0, Math.PI * 2);
-      ctx.fill();
+      for (let x = 0; x <= 512; x += 6) {
+        const u = x / 512;
+        const y = 128 + Math.sin(u * Math.PI * (3.5 + strand * 1.4) + strand * 2.1) * (24 + strand * 18) * (0.4 + 0.6 * u);
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = strand === 0 ? 'rgba(255, 252, 224, 0.75)' : 'rgba(255, 206, 86, 0.42)';
+      ctx.lineWidth = strand === 0 ? 3.5 : 2.2;
+      ctx.stroke();
+    }
+
+    // Crisp glittering 4-point star flares & fine gold dust scattered across the stream
+    for (let i = 0; i < 240; i++) {
+      const px = 12 + ((i * 67) % 496);
+      const u = px / 512;
+      const spread = 14 + Math.sin(i * 1.9) * 86;
+      const py = 128 + spread;
+      const alpha = Math.pow(u, 0.65) * (0.45 + (i % 5) * 0.12);
+
+      if (i % 7 === 0) {
+        const arm = 5 + (i % 3) * 3;
+        ctx.fillStyle = `rgba(255, 252, 226, ${Math.min(1, alpha)})`;
+        ctx.beginPath();
+        ctx.moveTo(px, py - arm);
+        ctx.lineTo(px + 1.5, py - 1.5);
+        ctx.lineTo(px + arm, py);
+        ctx.lineTo(px + 1.5, py + 1.5);
+        ctx.lineTo(px, py + arm);
+        ctx.lineTo(px - 1.5, py + 1.5);
+        ctx.lineTo(px - arm, py);
+        ctx.lineTo(px - 1.5, py - 1.5);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        const rad = i % 3 === 0 ? 2.4 : 1.3;
+        ctx.fillStyle = `rgba(255, 236, 160, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     stardustRibbon.hasAlpha = true;
     stardustRibbon.update();
@@ -723,103 +764,220 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     pineNeedle.update();
   }
 
-  // 15. Ornate Baroque Gold Filigree on Lacquered Crimson Sleigh Texture (direct og-image.jpg vibe!)
-  const sleighFiligree = track(new DynamicTexture('sleighFiligreeTex', { width: 512, height: 256 }, scene, true));
+  // 15. Royal Deep Ruby-Lacquer Baroque Gold Filigree + Embossed Normal Map (NO flat yellow daisy!)
+  const sleighFiligree = track(new DynamicTexture('sleighFiligreeTex', { width: 1024, height: 512 }, scene, true));
+  const sleighFiligreeBump = track(new DynamicTexture('sleighFiligreeBumpTex', { width: 512, height: 256 }, scene, true));
   {
     const ctx = sleighFiligree.getContext() as unknown as CanvasRenderingContext2D;
-    const g = ctx.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, '#c81c2b');
-    g.addColorStop(0.5, '#9d101e');
-    g.addColorStop(1, '#680812');
+    const bCtx = sleighFiligreeBump.getContext() as unknown as CanvasRenderingContext2D;
+
+    // Deep glossy piano-lacquer royal cherry-crimson gradient with dark sculpted lower bevel shading
+    const g = ctx.createLinearGradient(0, 0, 0, 512);
+    g.addColorStop(0.0, '#960e1c');
+    g.addColorStop(0.28, '#7a0915');
+    g.addColorStop(0.68, '#54040c');
+    g.addColorStop(1.0, '#2a0206');
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 512, 256);
+    ctx.fillRect(0, 0, 1024, 512);
 
-    // Top & bottom double gold border bands
-    ctx.strokeStyle = '#f5c74c';
-    ctx.lineWidth = 10;
-    ctx.strokeRect(10, 14, 492, 228);
-    ctx.strokeStyle = '#ffe58c';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(22, 26, 468, 204);
+    // Subtle recessed carriage panel vignette AO
+    const vig = ctx.createRadialGradient(512, 236, 90, 512, 256, 540);
+    vig.addColorStop(0, 'rgba(185, 24, 38, 0.24)');
+    vig.addColorStop(0.7, 'rgba(55, 4, 10, 0.12)');
+    vig.addColorStop(1, 'rgba(16, 2, 5, 0.58)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, 1024, 512);
 
-    // Baroque gold scrollwork filigree flourishes across the sleigh flank!
-    ctx.strokeStyle = '#ffcf54';
-    ctx.lineWidth = 7;
-    ctx.lineCap = 'round';
-    const drawScroll = (cx: number, cy: number, scaleX: number) => {
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.scale(scaleX, 1);
-      ctx.beginPath();
-      ctx.moveTo(-90, 20);
-      ctx.bezierCurveTo(-50, -55, 30, -55, 70, 5);
-      ctx.bezierCurveTo(95, 42, 48, 66, 26, 36);
-      ctx.bezierCurveTo(12, 16, 34, -4, 48, 8);
-      ctx.stroke();
+    // Base flat normal map (#8080ff)
+    bCtx.fillStyle = 'rgb(128, 128, 255)';
+    bCtx.fillRect(0, 0, 512, 256);
 
-      ctx.lineWidth = 4.5;
-      ctx.beginPath();
-      ctx.moveTo(-25, 18);
-      ctx.bezierCurveTo(-5, 58, -68, 62, -72, 28);
-      ctx.stroke();
+    const drawBaroqueArt = (target: CanvasRenderingContext2D, scale: number, isBump: boolean) => {
+      target.save();
+      target.scale(scale, scale);
 
-      // Golden filigree pearl accents
-      ctx.fillStyle = '#fff0a8';
-      for (const [px, py] of [
-        [0, -28],
-        [-45, -16],
-        [42, -14],
-        [10, 28]
-      ]) {
-        ctx.beginPath();
-        ctx.arc(px, py, 5, 0, Math.PI * 2);
-        ctx.fill();
+      // Ornate recessed double gold pinstripe frame
+      target.strokeStyle = isBump ? 'rgb(185, 165, 255)' : '#d69e36';
+      target.lineWidth = 10;
+      target.strokeRect(22, 26, 980, 460);
+      target.strokeStyle = isBump ? 'rgb(210, 190, 255)' : '#fae08c';
+      target.lineWidth = 3.5;
+      target.strokeRect(42, 46, 940, 420);
+
+      // Sweeping symmetrical Victorian acanthus leaf scrollwork (like og-image.jpg!)
+      const drawAcanthusSide = (cx: number, cy: number, flipX: number) => {
+        target.save();
+        target.translate(cx, cy);
+        target.scale(flipX, 1);
+        target.lineCap = 'round';
+        target.lineJoin = 'round';
+
+        // Shadow under embossed gold filigree
+        if (!isBump) {
+          target.strokeStyle = 'rgba(26, 2, 5, 0.65)';
+          target.lineWidth = 16;
+          target.beginPath();
+          target.moveTo(-210, 68);
+          target.bezierCurveTo(-135, -108, 45, -112, 138, 14);
+          target.bezierCurveTo(192, 84, 106, 138, 56, 78);
+          target.bezierCurveTo(22, 36, 70, -14, 102, 22);
+          target.stroke();
+        }
+
+        // Primary sculpted antique gold scroll vine
+        const goldGrad = target.createLinearGradient(-200, -90, 160, 110);
+        goldGrad.addColorStop(0, '#c88722');
+        goldGrad.addColorStop(0.45, '#ffe896');
+        goldGrad.addColorStop(1, '#b67418');
+        target.strokeStyle = isBump ? 'rgb(215, 185, 255)' : goldGrad;
+        target.lineWidth = 11;
+        target.beginPath();
+        target.moveTo(-210, 62);
+        target.bezierCurveTo(-135, -114, 45, -118, 138, 8);
+        target.bezierCurveTo(192, 78, 106, 132, 56, 72);
+        target.bezierCurveTo(22, 30, 70, -20, 102, 16);
+        target.stroke();
+
+        // Secondary delicate filigree curls & flourishing leaf tips
+        target.lineWidth = 6.5;
+        target.beginPath();
+        target.moveTo(-64, 18);
+        target.bezierCurveTo(-12, 112, -138, 126, -152, 58);
+        target.bezierCurveTo(-162, 14, -108, -10, -90, 26);
+        target.stroke();
+
+        target.lineWidth = 5;
+        target.beginPath();
+        target.moveTo(-125, -45);
+        target.bezierCurveTo(-78, -98, -14, -105, 16, -68);
+        target.stroke();
+
+        // Corner fleur-de-lis flourish
+        target.beginPath();
+        target.moveTo(-235, -125);
+        target.quadraticCurveTo(-195, -125, -185, -80);
+        target.moveTo(-235, 125);
+        target.quadraticCurveTo(-195, 125, -185, 80);
+        target.stroke();
+
+        // Gilded bead studs
+        target.fillStyle = isBump ? 'rgb(225, 200, 255)' : '#fff2ba';
+        for (const [px, py, r] of [
+          [0, -68, 7],
+          [-92, -38, 6],
+          [86, -24, 6],
+          [-38, 66, 5.5],
+          [-198, -98, 5],
+          [-198, 98, 5]
+        ]) {
+          target.beginPath();
+          target.arc(px, py, r, 0, Math.PI * 2);
+          target.fill();
+        }
+        target.restore();
+      };
+
+      drawAcanthusSide(305, 256, 1);
+      drawAcanthusSide(719, 256, -1);
+
+      // Refined Royal Emblem Crest Ring (delicate open gold compass star, NOT chunky yellow flower)
+      target.strokeStyle = isBump ? 'rgb(218, 192, 255)' : '#f8d97c';
+      target.lineWidth = 6;
+      target.beginPath();
+      target.arc(512, 256, 62, 0, Math.PI * 2);
+      target.stroke();
+      target.lineWidth = 3;
+      target.beginPath();
+      target.arc(512, 256, 48, 0, Math.PI * 2);
+      target.stroke();
+
+      target.fillStyle = isBump ? 'rgb(230, 210, 255)' : '#ffe99c';
+      target.beginPath();
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2;
+        const r = i % 4 === 0 ? 54 : i % 2 === 0 ? 34 : 11;
+        const x = 512 + Math.cos(ang) * r;
+        const y = 256 + Math.sin(ang) * r;
+        if (i === 0) target.moveTo(x, y);
+        else target.lineTo(x, y);
       }
-      ctx.restore();
+      target.closePath();
+      target.fill();
+      target.restore();
     };
-    drawScroll(155, 128, 1);
-    drawScroll(357, 128, -1);
 
-    // Central golden 8-point Christmas Star Crest!
-    ctx.fillStyle = '#ffdc6b';
-    ctx.beginPath();
-    for (let i = 0; i < 16; i++) {
-      const ang = (i / 16) * Math.PI * 2;
-      const r = i % 2 === 0 ? 34 : 13;
-      const x = 256 + Math.cos(ang) * r;
-      const y = 128 + Math.sin(ang) * r;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-    ctx.fill();
+    drawBaroqueArt(ctx, 1, false);
+    drawBaroqueArt(bCtx, 0.5, true);
     sleighFiligree.update();
+    sleighFiligreeBump.update();
   }
 
-  // 16. Warm Painterly Reindeer Fur Gradient Texture (chestnut → golden tan → cream!)
-  const reindeerFur = track(new DynamicTexture('reindeerFurTex', 256, scene, true));
+  // 16. Rich Warm Chestnut-Bay Reindeer Fur + Micro-Fur Normal Map (NO white eggshell rump!)
+  const reindeerFur = track(new DynamicTexture('reindeerFurTex', 512, scene, true));
+  const reindeerFurBump = track(new DynamicTexture('reindeerFurBumpTex', 256, scene, true));
   {
     const ctx = reindeerFur.getContext();
-    const g = ctx.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0.0, '#6a3e22');
-    g.addColorStop(0.42, '#9c643a');
-    g.addColorStop(0.72, '#c89764');
-    g.addColorStop(1.0, '#efe1cc');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 256, 256);
+    const bCtx = reindeerFurBump.getContext();
 
-    // Subtle soft fur strokes
-    for (let i = 0; i < 320; i++) {
-      const x = (i * 43) % 256;
-      const y = (i * 67) % 256;
-      ctx.strokeStyle = i % 2 === 0 ? 'rgba(255, 232, 195, 0.16)' : 'rgba(65, 32, 14, 0.14)';
-      ctx.lineWidth = 1.5;
+    // Rich chestnut-bay winter pelt (dark walnut back -> warm cinnamon chestnut flanks -> soft fawn low trim)
+    const g = ctx.createLinearGradient(0, 0, 512, 512);
+    g.addColorStop(0.0, '#4c2612');
+    g.addColorStop(0.35, '#6d3a1c');
+    g.addColorStop(0.68, '#874d26');
+    g.addColorStop(1.0, '#5a2f16');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 512, 512);
+
+    bCtx.fillStyle = 'rgb(128, 128, 255)';
+    bCtx.fillRect(0, 0, 256, 256);
+
+    // 1,600 layered fine directional pelt hair strokes for rich plush fur realism
+    for (let i = 0; i < 1600; i++) {
+      const x = (i * 89) % 512;
+      const y = (i * 137) % 512;
+      const len = 10 + (i % 9);
+      ctx.strokeStyle =
+        i % 3 === 0
+          ? 'rgba(182, 122, 72, 0.24)'
+          : i % 3 === 1
+            ? 'rgba(54, 24, 10, 0.26)'
+            : 'rgba(138, 78, 38, 0.22)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x + 9, y + 3);
+      ctx.lineTo(x + len * 0.35, y + len);
       ctx.stroke();
+
+      if (i < 700) {
+        const bx = (i * 61) % 256;
+        const by = (i * 97) % 256;
+        bCtx.strokeStyle = i % 2 === 0 ? 'rgba(155, 138, 255, 0.38)' : 'rgba(102, 118, 255, 0.36)';
+        bCtx.lineWidth = 1.4;
+        bCtx.beginPath();
+        bCtx.moveTo(bx, by);
+        bCtx.lineTo(bx + 3, by + 9);
+        bCtx.stroke();
+      }
     }
     reindeerFur.update();
+    reindeerFurBump.update();
+  }
+
+  // 16b. Tactile Santa Velvet & Plush White Fur Normal Map
+  const santaVelvetBump = track(new DynamicTexture('santaVelvetBumpTex', 256, scene, true));
+  {
+    const bCtx = santaVelvetBump.getContext();
+    bCtx.fillStyle = 'rgb(128, 128, 255)';
+    bCtx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 950; i++) {
+      const x = (i * 53) % 256;
+      const y = (i * 83) % 256;
+      bCtx.fillStyle = i % 2 === 0 ? 'rgba(156, 148, 255, 0.32)' : 'rgba(104, 112, 255, 0.28)';
+      bCtx.beginPath();
+      bCtx.arc(x, y, 2.2 + (i % 3), 0, Math.PI * 2);
+      bCtx.fill();
+    }
+    santaVelvetBump.update();
   }
 
   // 17. Backlit Filipino Capiz-Shell Golden Parol Mosaic Texture!
@@ -1173,7 +1331,10 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     cliffRock,
     pineNeedle,
     sleighFiligree,
+    sleighFiligreeBump,
     reindeerFur,
+    reindeerFurBump,
+    santaVelvetBump,
     parolCapiz,
     giftWrapPaper,
     giftWrapBump,

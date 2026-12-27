@@ -20,10 +20,12 @@ import { getSleighById } from '../data/sleighs';
 import { KrampusAI } from '../enemies/KrampusAI';
 import { SnowflakeVillage } from '../environment/SnowflakeVillage';
 import { createProceduralTextures, type ProceduralTexturePack } from '../graphics/ProceduralTextures';
+import { CombatSystem } from '../gameplay/CombatSystem';
 import { DeliverySystem } from '../gameplay/DeliverySystem';
 import { GiftSystem } from '../gameplay/GiftSystem';
 import { HazardSystem } from '../gameplay/HazardSystem';
 import { RunManager } from '../gameplay/RunManager';
+import { SetpieceSystem } from '../gameplay/SetpieceSystem';
 import { CameraController } from '../player/CameraController';
 import { FlightController, type FlightInputState } from '../player/FlightController';
 import { buildSleighRig, type SleighRig } from '../player/SleighBuilder';
@@ -65,6 +67,8 @@ export class Game {
   private readonly delivery: DeliverySystem;
   private readonly hazards: HazardSystem;
   private readonly krampus: KrampusAI;
+  private readonly combat: CombatSystem;
+  private readonly setpieces: SetpieceSystem;
   private readonly runManager: RunManager;
 
   private readonly mainMenuUI: MainMenuUI;
@@ -79,6 +83,9 @@ export class Game {
   private readonly settingsModalUI: SettingsModalUI;
 
   private readonly keysDown = new Set<string>();
+  private pointerFireHeld = false;
+  private lastTapLeftAt = 0;
+  private lastTapRightAt = 0;
   private totalTime = 0;
   private menuCruiseZ = 0;
   private suspended = false;
@@ -172,6 +179,8 @@ export class Game {
     this.delivery.setVisible(false);
     this.hazards = new HazardSystem(this.scene, this.textures);
     this.krampus = new KrampusAI(this.scene, this.textures);
+    this.combat = new CombatSystem(this.scene);
+    this.setpieces = new SetpieceSystem(this.scene);
 
     this.runManager = new RunManager(
       this.events,
@@ -184,7 +193,9 @@ export class Game {
       this.gifts,
       this.delivery,
       this.hazards,
-      this.krampus
+      this.krampus,
+      this.combat,
+      this.setpieces
     );
 
     this.accountModalUI = new AccountModalUI(this.progression, this.cloudAuth, () => {
@@ -380,7 +391,8 @@ export class Game {
 
     this.mobileUI = new MobileControlsUI(
       () => this.runManager.triggerDropGift(),
-      () => this.runManager.triggerShieldPulse()
+      () => this.runManager.triggerShieldPulse(),
+      (dir) => this.runManager.triggerBarrelRoll(dir)
     );
 
     this.resultsUI = new ResultsScreenUI(this.progression, this.leaderboard, {
@@ -553,10 +565,14 @@ export class Game {
 
   private bindInputs(): void {
     window.addEventListener('resize', () => this.engine.resize());
-    window.addEventListener('blur', () => this.keysDown.clear());
+    window.addEventListener('blur', () => {
+      this.keysDown.clear();
+      this.pointerFireHeld = false;
+    });
 
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state.screen === 'PLAYING') {
+        this.pointerFireHeld = false;
         this.togglePause();
       }
     });
@@ -595,12 +611,36 @@ export class Game {
 
       if (this.state.screen !== 'PLAYING' || e.repeat) return;
 
+      // Double-tap A/Left or D/Right -> Instant 360° Barrel Roll Evade & Fireball Parry!
+      const nowMs = performance.now();
+      if (code === 'KeyA' || code === 'ArrowLeft') {
+        if (nowMs - this.lastTapLeftAt < 280) {
+          this.runManager.triggerBarrelRoll(-1);
+          this.lastTapLeftAt = 0;
+        } else {
+          this.lastTapLeftAt = nowMs;
+        }
+      } else if (code === 'KeyD' || code === 'ArrowRight') {
+        if (nowMs - this.lastTapRightAt < 280) {
+          this.runManager.triggerBarrelRoll(1);
+          this.lastTapRightAt = 0;
+        } else {
+          this.lastTapRightAt = nowMs;
+        }
+      }
+
       if (code === 'Space') {
         e.preventDefault();
         this.runManager.triggerDropGift();
       } else if (code === 'KeyE') {
         e.preventDefault();
         this.runManager.triggerShieldPulse();
+      } else if (code === 'ControlLeft' || code === 'ControlRight' || code === 'KeyX') {
+        e.preventDefault();
+        const steerDir =
+          (this.keysDown.has('KeyD') || this.keysDown.has('ArrowRight') ? 1 : 0) -
+          (this.keysDown.has('KeyA') || this.keysDown.has('ArrowLeft') ? 1 : 0);
+        this.runManager.triggerBarrelRoll(steerDir);
       } else if (code === 'KeyQ') {
         this.runManager.cycleGiftSlot();
       } else if (code.startsWith('Digit')) {
@@ -614,6 +654,18 @@ export class Game {
     window.addEventListener('keyup', (e) => {
       this.keysDown.delete(e.code);
     });
+
+    // Mouse wheel flips active Gift Slot cleanly during frantic combat!
+    this.canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.state.screen !== 'PLAYING') return;
+        e.preventDefault();
+        if (e.deltaY > 0) this.runManager.cycleGiftSlot();
+        else if (e.deltaY < 0) this.runManager.cycleGiftSlotPrev();
+      },
+      { passive: false }
+    );
 
     this.canvas.addEventListener('pointerdown', (e) => {
       this.sound.unlock();
@@ -629,10 +681,19 @@ export class Game {
       if (this.state.screen !== 'PLAYING') return;
       if (e.pointerType === 'touch') return;
       if (e.button === 0) {
-        this.runManager.triggerDropGift();
+        // Left-Click fires Peppermint Star Blaster (hold for rapid fire!)
+        this.pointerFireHeld = true;
       } else if (e.button === 2) {
-        this.runManager.triggerShieldPulse();
+        // Right-Click triggers instant 360° Barrel Roll Evade & Fireball Parry!
+        const steerDir =
+          (this.keysDown.has('KeyD') || this.keysDown.has('ArrowRight') ? 1 : 0) -
+          (this.keysDown.has('KeyA') || this.keysDown.has('ArrowLeft') ? 1 : 0);
+        this.runManager.triggerBarrelRoll(steerDir);
       }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (e.button === 0) this.pointerFireHeld = false;
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
@@ -673,7 +734,8 @@ export class Game {
       steerX: Math.max(-1, Math.min(1, steerX * sens)),
       steerY: Math.max(-1, Math.min(1, steerY * inv * sens)),
       boostHeld: this.keysDown.has('ShiftLeft') || this.keysDown.has('ShiftRight') || this.mobileUI.state.boostHeld,
-      brakeHeld: this.keysDown.has('KeyC') || this.keysDown.has('ControlLeft')
+      brakeHeld: this.keysDown.has('KeyC'),
+      fireHeld: this.pointerFireHeld || this.keysDown.has('KeyF') || this.mobileUI.state.fireHeld
     };
   }
 

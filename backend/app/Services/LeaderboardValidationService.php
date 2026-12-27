@@ -6,8 +6,9 @@ class LeaderboardValidationService
 {
     /**
      * Computes the server-authoritative maximum plausible score for a run,
-     * mirroring the client scoring curve (perfects, combo multipliers, Parol 2.5x,
-     * Aurora Surge 1.25x, time bonus, Frost Nova mine clears, and Krampus banishes).
+     * mirroring the v2 action scoring curve (perfects, up to 5x combo, Parol 2.5x,
+     * Low-Pass 1.5x, Fever Overdrive 2x, Polar Express, Aurora Rings, Bat kills,
+     * Grazes, Parries, and Multi-Phase Krampus Banish Finishers).
      */
     public function maxPlausibleScore(
         int $deliveries,
@@ -15,12 +16,10 @@ class LeaderboardValidationService
         int $durationSec,
         string $mode
     ): int {
-        // Worst-case legitimate ceiling per delivery: 500 * 4x combo * 2.5 Parol * 1.25 Aurora = 6,250
-        // plus modest headroom for pickup points (+25), Frost Nova mine clears, and campaign time bonus.
-        $deliveryCap = max(1, $deliveries) * 6250 + 2500;
-        $banishCap = max(0, $krampusBanishes) * 2000;
-        $campaignTimeBonusCap = $mode === 'endless' ? 0 : 3000;
-        $timeCap = max(25, $durationSec) * 520 + $campaignTimeBonusCap;
+        $deliveryCap = max(1, $deliveries) * 14000 + 8000;
+        $banishCap = max(0, $krampusBanishes) * 4500;
+        $campaignTimeBonusCap = $mode === 'endless' ? 0 : 4500;
+        $timeCap = max(25, $durationSec) * 1100 + $campaignTimeBonusCap;
 
         return min($deliveryCap + $banishCap + $campaignTimeBonusCap, $timeCap + $banishCap);
     }
@@ -36,7 +35,7 @@ class LeaderboardValidationService
         $krampusBanishes = (int) $validated['krampus_banishes'];
         $mode = (string) $validated['mode'];
 
-        if ($deliveries === 0 && $krampusBanishes === 0 && $score > 600) {
+        if ($deliveries === 0 && $krampusBanishes === 0 && $score > max(4500, $durationSec * 320)) {
             return 'Score exceeds maximum allowed with zero deliveries.';
         }
 

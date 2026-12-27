@@ -7,13 +7,18 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 
+import { GAME_CONFIG } from '../app/GameConfig';
 import type { ProceduralTexturePack } from '../graphics/ProceduralTextures';
+import type { CombatTargetDescriptor } from './CombatSystem';
 
 interface SkyMine {
   root: TransformNode;
   mineBody: TransformNode;
   auraRing: Mesh;
   active: boolean;
+  hp: number;
+  grazed: boolean;
+  seeker: boolean;
   baseY: number;
   phase: number;
 }
@@ -160,7 +165,17 @@ export class HazardSystem {
       auraRing.parent = mRoot;
 
       mRoot.setEnabled(false);
-      this.mines.push({ root: mRoot, mineBody, auraRing, active: false, baseY: 16, phase: i * 0.9 });
+      this.mines.push({
+        root: mRoot,
+        mineBody,
+        auraRing,
+        active: false,
+        hp: 15,
+        grazed: false,
+        seeker: i % 3 === 0,
+        baseY: 16,
+        phase: i * 0.9
+      });
     }
 
     this.root.setEnabled(false);
@@ -186,15 +201,45 @@ export class HazardSystem {
   private placeMine(mine: SkyMine, zPos: number): void {
     const enabled = Math.random() < this.density;
     mine.active = enabled;
+    mine.hp = 15;
+    mine.grazed = false;
     mine.root.setEnabled(enabled);
     if (enabled) {
-      const x = (Math.random() - 0.5) * 42;
-      mine.baseY = 13.4 + Math.random() * 6.8;
+      const x = (Math.random() - 0.5) * 46;
+      mine.baseY = 12.6 + Math.random() * 9.5;
       mine.root.position.set(x, mine.baseY, zPos);
       mine.root.scaling.setAll(0.9);
     } else {
       mine.root.position.set(0, -40, zPos);
     }
+  }
+
+  /**
+   * Returns shootable mine targets for Santa's Peppermint Star Blaster!
+   */
+  getCombatTargets(onMineDestroyed: (pos: Vector3) => void): CombatTargetDescriptor[] {
+    const out: CombatTargetDescriptor[] = [];
+    for (let i = 0; i < this.mines.length; i++) {
+      const m = this.mines[i];
+      if (!m.active) continue;
+      out.push({
+        id: `mine_${i}`,
+        label: 'SKY-MINE',
+        position: m.root.position,
+        radius: 2.35,
+        kind: 'mine',
+        onHit: (dmg) => {
+          m.hp -= dmg;
+          if (m.hp <= 0) {
+            const pos = m.root.position.clone();
+            m.active = false;
+            m.root.setEnabled(false);
+            onMineDestroyed(pos);
+          }
+        }
+      });
+    }
+    return out;
   }
 
   /**
@@ -213,7 +258,13 @@ export class HazardSystem {
     return cleared;
   }
 
-  update(dt: number, time: number, sleighPos: Vector3, onHitMine: () => void): void {
+  update(
+    dt: number,
+    time: number,
+    sleighPos: Vector3,
+    onHitMine: () => void,
+    onGrazedMine?: () => void
+  ): void {
     // Pulse glowing crimson detonator tips smoothly
     const emberPulse = 0.8 + Math.sin(time * 9) * 0.35;
     this.emberTipMat.emissiveColor.set(emberPulse, 0.16 * emberPulse, 0.1 * emberPulse);
@@ -223,7 +274,7 @@ export class HazardSystem {
       if (mine.root.position.z < sleighPos.z - 5.5) {
         this.nextMineZ = Math.max(this.nextMineZ, sleighPos.z + 95);
         this.placeMine(mine, this.nextMineZ);
-        this.nextMineZ += Math.max(22, 36 - this.density * 14);
+        this.nextMineZ += Math.max(20, 34 - this.density * 13);
         continue;
       }
       if (!mine.active) continue;
@@ -236,15 +287,25 @@ export class HazardSystem {
         mine.root.scaling.setAll(0.9);
       }
 
+      // Seeker mines gently wake up and drift toward Santa's lane when within 42m!
+      if (mine.seeker && zRel > 4 && zRel < 42) {
+        const dx = sleighPos.x - mine.root.position.x;
+        mine.root.position.x += Math.sign(dx) * Math.min(Math.abs(dx), dt * 4.2);
+      }
+
       mine.root.position.y = mine.baseY + Math.sin(time * 2.2 + mine.phase) * 0.72;
       mine.root.rotation.z = Math.sin(time * 1.9 + mine.phase) * 0.08;
       mine.mineBody.rotation.y += dt * 1.35;
       mine.auraRing.rotation.y -= dt * 2.2;
 
-      if (Vector3.Distance(sleighPos, mine.root.position) < 3.0) {
+      const dist = Vector3.Distance(sleighPos, mine.root.position);
+      if (dist < 2.95) {
         mine.active = false;
         mine.root.setEnabled(false);
         onHitMine();
+      } else if (!mine.grazed && zRel < 2.0 && dist < GAME_CONFIG.combat.grazeRadius) {
+        mine.grazed = true;
+        onGrazedMine?.();
       }
     }
   }

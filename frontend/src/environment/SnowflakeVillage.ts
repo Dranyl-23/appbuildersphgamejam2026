@@ -23,11 +23,15 @@ export interface VillageHouseTarget {
   chimneyWorldPos: Vector3;
   requestedGift: GiftKind;
   isParolBonus: boolean;
+  isFrozen: boolean;
+  isUrgent: boolean;
   delivered: boolean;
   beaconMesh: Mesh;
   beaconMat: StandardMaterial;
   badgeMesh: Mesh;
   badgeMat: StandardMaterial;
+  iceCrystalCluster: TransformNode;
+  urgentRingMesh: Mesh;
   parolStar: TransformNode;
   parolTassels: Mesh[];
   windowMat: StandardMaterial;
@@ -122,6 +126,8 @@ export class SnowflakeVillage {
   private nextHouseZ = 48;
   private houseIdSeq = 1;
   private parolChance = 0.18;
+  private frozenChance = 0;
+  private urgentChance = 0;
   private currentWindX = 0;
 
   private targetFogColor = new Color3(0.055, 0.098, 0.22);
@@ -425,7 +431,7 @@ export class SnowflakeVillage {
     mtnMat.backFaceCulling = false;
 
     const buildMountainRange = (name: string, zCenter: number, baseScale: number, seedOffset: number) => {
-      const segs = 44;
+      const segs = 88;
       const basePath: Vector3[] = [];
       const midPath: Vector3[] = [];
       const peakPath: Vector3[] = [];
@@ -433,21 +439,22 @@ export class SnowflakeVillage {
 
       for (let i = 0; i <= segs; i++) {
         const t = i / segs;
-        const angle = (t - 0.5) * Math.PI * 1.15;
+        const angle = (t - 0.5) * Math.PI * 1.18;
         const radius = zCenter;
-        const x = Math.sin(angle) * radius * 1.28;
+        const x = Math.sin(angle) * radius * 1.3;
         const z = Math.cos(angle) * radius;
 
-        const valleyDip = 0.42 + 0.58 * Math.min(1, Math.abs(t - 0.5) * 2.6);
-        const h1 = Math.abs(Math.sin(t * 17.3 + seedOffset)) * 52;
-        const h2 = Math.abs(Math.cos(t * 33.7 + seedOffset * 2)) * 22;
-        const h3 = Math.sin(t * 59.1 + seedOffset) * 7;
-        const height = Math.max(12, (16 + h1 + h2 + h3) * baseScale * valleyDip);
+        const valleyDip = 0.4 + 0.6 * Math.min(1, Math.abs(t - 0.5) * 2.5);
+        // Sharp multi-octave alpine spire profile (zero flat trapezoid ridges!)
+        const h1 = Math.pow(Math.abs(Math.sin(t * 19.5 + seedOffset)), 1.35) * 58;
+        const h2 = Math.pow(Math.abs(Math.cos(t * 41.3 + seedOffset * 2.1)), 1.5) * 26;
+        const h3 = Math.abs(Math.sin(t * 79.0 + seedOffset * 0.7)) * 11;
+        const height = Math.max(11, (14 + h1 + h2 + h3) * baseScale * valleyDip);
 
         const dirX = Math.sin(angle);
         const dirZ = Math.cos(angle);
         basePath.push(new Vector3(x - dirX * 38, -4, z - dirZ * 38));
-        midPath.push(new Vector3(x - dirX * 16, height * 0.48, z - dirZ * 16));
+        midPath.push(new Vector3(x - dirX * 16, height * 0.5, z - dirZ * 16));
         peakPath.push(new Vector3(x, height, z));
         backPath.push(new Vector3(x + dirX * 42, -4, z + dirZ * 42));
       }
@@ -816,17 +823,60 @@ export class SnowflakeVillage {
 
     parolStar.setEnabled(false);
 
+    // Jagged Krampus Cursed Ice Crystal Shell sealing Frozen Chimneys (blast open with Star Blaster!)
+    const iceCrystalCluster = new TransformNode(`houseIce_${id}`, this.scene);
+    iceCrystalCluster.position.set(1.7, 10.6, 0.2);
+    iceCrystalCluster.parent = hRoot;
+    const iceMat = new StandardMaterial(`houseIceMat_${id}`, this.scene);
+    iceMat.emissiveColor = new Color3(0.68, 0.24, 0.96);
+    iceMat.diffuseColor = new Color3(0.45, 0.72, 1.0);
+    iceMat.alpha = 0.88;
+    for (let s = 0; s < 5; s++) {
+      const ang = (s / 5) * Math.PI * 2;
+      const shard = MeshBuilder.CreateCylinder(
+        `iceShard_${id}_${s}`,
+        { diameterTop: 0.04, diameterBottom: 0.95, height: 3.1 + (s % 2) * 0.7, tessellation: 5 },
+        this.scene
+      );
+      shard.position.set(Math.cos(ang) * 0.65, 0.7, Math.sin(ang) * 0.65);
+      shard.rotation.z = -Math.cos(ang) * 0.42;
+      shard.rotation.x = Math.sin(ang) * 0.42;
+      shard.material = iceMat;
+      shard.parent = iceCrystalCluster;
+    }
+    iceCrystalCluster.setEnabled(false);
+
+    // Pulsing Crimson-Amber "Child Waking Up!" Urgent Countdown Ring around rooftop
+    const urgentMat = new StandardMaterial(`houseUrgentMat_${id}`, this.scene);
+    urgentMat.emissiveColor = new Color3(1.0, 0.34, 0.18);
+    urgentMat.diffuseColor = Color3.Black();
+    urgentMat.alpha = 0.85;
+    urgentMat.disableLighting = true;
+    const urgentRingMesh = MeshBuilder.CreateTorus(
+      `houseUrgentRing_${id}`,
+      { diameter: 7.4, thickness: 0.28, tessellation: 24 },
+      this.scene
+    );
+    urgentRingMesh.position.set(1.7, 10.8, 0.2);
+    urgentRingMesh.material = urgentMat;
+    urgentRingMesh.isVisible = false;
+    urgentRingMesh.parent = hRoot;
+
     return {
       id,
       root: hRoot,
       chimneyWorldPos: new Vector3(1.7, 10.1, 0.2),
       requestedGift: 'red_star',
       isParolBonus: false,
+      isFrozen: false,
+      isUrgent: false,
       delivered: false,
       beaconMesh,
       beaconMat,
       badgeMesh,
       badgeMat,
+      iceCrystalCluster,
+      urgentRingMesh,
       parolStar,
       parolTassels,
       windowMat: wallMat,
@@ -922,16 +972,27 @@ export class SnowflakeVillage {
       block.parent = this.root;
 
       for (const side of [-1, 1]) {
-        const cliff = MeshBuilder.CreatePolyhedron(`valleyCliff_${b}_${side}`, { type: 2, size: 11 }, this.scene);
-        cliff.scaling = new Vector3(1.5, 1.35, 2.2);
-        cliff.position.set(side * 56, 7.5, side > 0 ? 45 : 95);
+        // Multi-peak sculpted snowy alpine cliff crag (replaces flat low-poly trapezoid!)
+        const cliff = MeshBuilder.CreatePolyhedron(`valleyCliff_${b}_${side}`, { type: 4, size: 10.5 }, this.scene);
+        cliff.scaling = new Vector3(1.55, 1.35, 2.3);
+        cliff.position.set(side * 58, 7.2, side > 0 ? 45 : 95);
         cliff.rotation.y = side * 0.45 + b;
         cliff.material = cliffMat;
         cliff.parent = block;
 
-        const cliffCap = MeshBuilder.CreateSphere(`cliffSnowCap_${b}_${side}`, { diameter: 14, segments: 10 }, this.scene);
-        cliffCap.scaling = new Vector3(1.5, 0.55, 2.15);
-        cliffCap.position.set(side * 56, 13.4, side > 0 ? 45 : 95);
+        const cragSpire = MeshBuilder.CreateCylinder(
+          `valleyCragSpire_${b}_${side}`,
+          { diameterTop: 2.2, diameterBottom: 15, height: 15, tessellation: 7 },
+          this.scene
+        );
+        cragSpire.position.set(side * 60, 8.8, (side > 0 ? 45 : 95) + 8);
+        cragSpire.rotation.y = b * 0.9;
+        cragSpire.material = cliffMat;
+        cragSpire.parent = block;
+
+        const cliffCap = MeshBuilder.CreateSphere(`cliffSnowCap_${b}_${side}`, { diameter: 14.5, segments: 12 }, this.scene);
+        cliffCap.scaling = new Vector3(1.5, 0.48, 2.2);
+        cliffCap.position.set(side * 58, 13.5, side > 0 ? 45 : 95);
         cliffCap.rotation.y = side * 0.45 + b;
         cliffCap.material = cliffSnowMat;
         cliffCap.parent = block;
@@ -965,6 +1026,11 @@ export class SnowflakeVillage {
     const baseGift = REGULAR_GIFT_KINDS[Math.floor(Math.random() * REGULAR_GIFT_KINDS.length)];
     house.requestedGift = isParol ? 'golden_parol' : baseGift;
 
+    house.isFrozen = !isParol && Math.random() < this.frozenChance;
+    house.isUrgent = !house.isFrozen && Math.random() < this.urgentChance;
+    house.iceCrystalCluster.setEnabled(house.isFrozen);
+    house.urgentRingMesh.isVisible = house.isUrgent;
+
     const def = GIFTS[house.requestedGift];
     house.beaconMat.emissiveColor.set(def.rgb[0], def.rgb[1], def.rgb[2]);
     house.beaconMat.alpha = isParol ? 0.44 : 0.28;
@@ -988,8 +1054,10 @@ export class SnowflakeVillage {
     );
   }
 
-  resetRoute(parolChance: number): void {
+  resetRoute(parolChance: number, frozenChance = 0, urgentChance = 0): void {
     this.parolChance = parolChance;
+    this.frozenChance = frozenChance;
+    this.urgentChance = urgentChance;
     this.nextHouseZ = 42;
     let prevLane = 2;
     for (let i = 0; i < this.houses.length; i++) {
@@ -1000,6 +1068,8 @@ export class SnowflakeVillage {
       // Guarantee house #2 is always a dazzling Golden Parol cottage so the Menu vista pops immediately!
       if (i === 1 && !this.houses[i].isParolBonus) {
         this.houses[i].isParolBonus = true;
+        this.houses[i].isFrozen = false;
+        this.houses[i].iceCrystalCluster.setEnabled(false);
         this.houses[i].requestedGift = 'golden_parol';
         this.houses[i].parolStar.setEnabled(true);
         this.houses[i].badgeMesh.isVisible = false;
@@ -1034,9 +1104,18 @@ export class SnowflakeVillage {
 
   markHouseDelivered(house: VillageHouseTarget): void {
     house.delivered = true;
+    house.isUrgent = false;
+    house.isFrozen = false;
+    house.iceCrystalCluster.setEnabled(false);
+    house.urgentRingMesh.isVisible = false;
     house.beaconMesh.isVisible = false;
     house.badgeMesh.isVisible = false;
     house.windowMat.emissiveColor.set(1.3, 1.1, 0.7);
+  }
+
+  shatterHouseIce(house: VillageHouseTarget): void {
+    house.isFrozen = false;
+    house.iceCrystalCluster.setEnabled(false);
   }
 
   getActiveHouses(): readonly VillageHouseTarget[] {
@@ -1133,6 +1212,14 @@ export class SnowflakeVillage {
           house.badgeMesh.position.y = 12.6 + Math.sin(time * 3.4 + house.id) * 0.48;
           house.beaconMesh.scaling.x = beaconBoostMult;
           house.beaconMesh.scaling.z = beaconBoostMult;
+          if (house.isFrozen) {
+            house.iceCrystalCluster.rotation.y += dt * 1.1;
+          }
+          if (house.isUrgent) {
+            const pulse = 0.75 + Math.abs(Math.sin(time * 7.5 + house.id)) * 0.45;
+            house.urgentRingMesh.scaling.set(pulse, 1, pulse);
+            house.urgentRingMesh.position.y = 10.9 + Math.sin(time * 6 + house.id) * 0.3;
+          }
         }
         if (house.isParolBonus) {
           const dz = house.root.position.z - sleighZ;

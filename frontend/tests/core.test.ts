@@ -70,6 +70,7 @@ describe('Gift matching & Golden Parol wildcard rules', () => {
     expect(getComboMultiplier(4)).toBe(2.0);
     expect(getComboMultiplier(7)).toBe(3.0);
     expect(getComboMultiplier(12)).toBe(4.0);
+    expect(getComboMultiplier(16)).toBe(5.0);
   });
 });
 
@@ -91,9 +92,9 @@ describe('ProgressionStore, Christmas Skill Tree & Parol Star Sleigh', () => {
     const r1 = store.recordRunResult({
       missionId: 'ch1_lv1',
       victory: true,
-      score: 6000,
-      deliveries: 7,
-      krampusBanishes: 0
+      score: 13000,
+      deliveries: 10,
+      krampusBanishes: 1
     });
     expect(r1.starsEarned).toBe(3);
     expect(store.isMissionUnlocked('ch1_lv2')).toBe(true);
@@ -101,9 +102,9 @@ describe('ProgressionStore, Christmas Skill Tree & Parol Star Sleigh', () => {
     const r2 = store.recordRunResult({
       missionId: 'ch1_lv2',
       victory: true,
-      score: 9000,
-      deliveries: 10,
-      krampusBanishes: 0
+      score: 19000,
+      deliveries: 13,
+      krampusBanishes: 1
     });
     expect(r2.starsEarned).toBe(3);
     expect(store.getTotalStars()).toBe(6);

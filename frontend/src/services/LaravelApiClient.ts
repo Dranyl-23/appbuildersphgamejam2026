@@ -33,10 +33,10 @@ export function sanitizeCallsign(input: string): string {
 }
 
 export function computeMaxPlausibleScore(sub: LeaderboardSubmission): number {
-  const deliveryCap = Math.max(1, sub.deliveries) * 6250 + 2500;
-  const banishCap = Math.max(0, sub.krampusBanishes) * 2000;
-  const campaignBonusCap = sub.mode === 'endless' ? 0 : 3000;
-  const timeCap = Math.max(25, sub.durationSec) * 520 + campaignBonusCap;
+  const deliveryCap = Math.max(1, sub.deliveries) * 14000 + 8000;
+  const banishCap = Math.max(0, sub.krampusBanishes) * 4500;
+  const campaignBonusCap = sub.mode === 'endless' ? 0 : 4500;
+  const timeCap = Math.max(25, sub.durationSec) * 1100 + campaignBonusCap;
   return Math.min(deliveryCap + banishCap + campaignBonusCap, timeCap + banishCap);
 }
 

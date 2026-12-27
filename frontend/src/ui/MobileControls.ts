@@ -5,26 +5,30 @@ export interface MobileTouchState {
   steerX: number;
   steerY: number;
   boostHeld: boolean;
+  fireHeld: boolean;
 }
 
 /**
- * Responsive mobile touch joystick + ergonomic brass-rimmed Boost, Snow Shield,
- * and pulsing Gold DROP GIFT controls for touch devices & mobile browsers.
+ * Responsive mobile touch joystick + ergonomic brass-rimmed Star Blaster (FIRE),
+ * 360° Barrel Roll (ROLL), Boost, Snow Shield, and pulsing Gold DROP GIFT controls.
  */
 export class MobileControlsUI {
   readonly element: HTMLDivElement;
-  readonly state: MobileTouchState = { steerX: 0, steerY: 0, boostHeld: false };
+  readonly state: MobileTouchState = { steerX: 0, steerY: 0, boostHeld: false, fireHeld: false };
 
   private readonly joyZone: HTMLElement;
   private readonly joyKnob: HTMLElement;
   private readonly dropBtn: HTMLButtonElement;
   private readonly shieldBtn: HTMLButtonElement;
+  private readonly rollBtn: HTMLButtonElement;
+  private readonly fireBtn: HTMLButtonElement;
   private activeTouchId: number | null = null;
   private readonly isTouchCapable: boolean;
 
   constructor(
     private readonly onDropGift: () => void,
-    private readonly onTriggerShield: () => void
+    private readonly onTriggerShield: () => void,
+    private readonly onBarrelRoll?: (dir: number) => void
   ) {
     this.isTouchCapable =
       'ontouchstart' in window || navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches;
@@ -39,16 +43,24 @@ export class MobileControlsUI {
 
       <div class="touch-actions">
         <div class="touch-action-row">
+          <button class="touch-btn" id="mc-roll" aria-label="Barrel Roll Evade & Parry">
+            ${icon('wind', 18)}<span>ROLL</span>
+          </button>
           <button class="touch-btn" id="mc-boost" aria-label="Hold to Boost">
-            ${icon('flame', 20)}<span>BOOST</span>
+            ${icon('flame', 18)}<span>BOOST</span>
           </button>
           <button class="touch-btn" id="mc-shield" aria-label="Trigger Snow Shield">
-            ${icon('shield', 20)}<span>SHIELD</span>
+            ${icon('shield', 18)}<span>SHIELD</span>
           </button>
         </div>
-        <button class="touch-btn touch-btn-drop" id="mc-drop" aria-label="Drop Gift">
-          ${icon('gift', 24)}<span>DROP</span>
-        </button>
+        <div class="touch-action-row">
+          <button class="touch-btn touch-btn-fire" id="mc-fire" aria-label="Hold to Fire Star Blaster">
+            ${icon('target', 22)}<span>FIRE</span>
+          </button>
+          <button class="touch-btn touch-btn-drop" id="mc-drop" aria-label="Drop Gift">
+            ${icon('gift', 24)}<span>DROP</span>
+          </button>
+        </div>
       </div>
     `;
 
@@ -56,6 +68,8 @@ export class MobileControlsUI {
     this.joyKnob = this.element.querySelector('#mc-joy-knob')!;
     this.dropBtn = this.element.querySelector('#mc-drop')!;
     this.shieldBtn = this.element.querySelector('#mc-shield')!;
+    this.rollBtn = this.element.querySelector('#mc-roll')!;
+    this.fireBtn = this.element.querySelector('#mc-fire')!;
     const boostBtn = this.element.querySelector<HTMLButtonElement>('#mc-boost')!;
 
     this.bindJoystick();
@@ -69,6 +83,23 @@ export class MobileControlsUI {
       e.preventDefault();
       this.onTriggerShield();
     });
+
+    this.rollBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const dir = this.state.steerX < -0.1 ? -1 : 1;
+      this.onBarrelRoll?.(dir);
+    });
+
+    this.fireBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.state.fireHeld = true;
+    });
+    const releaseFire = () => {
+      this.state.fireHeld = false;
+    };
+    this.fireBtn.addEventListener('pointerup', releaseFire);
+    this.fireBtn.addEventListener('pointercancel', releaseFire);
+    this.fireBtn.addEventListener('pointerleave', releaseFire);
 
     boostBtn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -134,19 +165,24 @@ export class MobileControlsUI {
       this.state.steerX = 0;
       this.state.steerY = 0;
       this.state.boostHeld = false;
+      this.state.fireHeld = false;
     }
   }
 
   updateFromHud(snap: HudSnapshot): void {
-    if (snap.lockedTargetKind) {
+    if (snap.lockedTargetExpress || (snap.lockedTargetKind && !snap.lockedTargetFrozen)) {
       this.dropBtn.classList.add('locked-gold');
-      this.dropBtn.innerHTML = snap.lockedTargetIsParol
-        ? `${icon('parol', 24)}<span>PAROL!</span>`
-        : `${icon('target', 24)}<span>DROP!</span>`;
+      this.dropBtn.innerHTML = snap.lockedTargetExpress
+        ? `${icon('sparkle', 24)}<span>TRAIN!</span>`
+        : snap.lockedTargetIsParol
+          ? `${icon('parol', 24)}<span>PAROL!</span>`
+          : `${icon('target', 24)}<span>DROP!</span>`;
     } else {
       this.dropBtn.classList.remove('locked-gold');
       this.dropBtn.innerHTML = `${icon('gift', 24)}<span>DROP</span>`;
     }
+    this.fireBtn.classList.toggle('locked-target', snap.reticleLocked || snap.lockedTargetFrozen);
     this.shieldBtn.style.opacity = snap.shieldCooldownRatio <= 0.01 ? '1' : '0.48';
+    this.rollBtn.style.opacity = snap.barrelRollCooldownRatio <= 0.01 ? '1' : '0.48';
   }
 }

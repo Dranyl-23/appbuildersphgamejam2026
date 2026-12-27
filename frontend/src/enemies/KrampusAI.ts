@@ -11,9 +11,10 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Particles/particleSystemComponent';
 
+import { GAME_CONFIG } from '../app/GameConfig';
 import type { ProceduralTexturePack } from '../graphics/ProceduralTextures';
 
-export type KrampusPhase = 'dormant' | 'foreshadow' | 'warning' | 'chasing' | 'stunned';
+export type KrampusPhase = 'dormant' | 'foreshadow' | 'warning' | 'chasing' | 'staggered' | 'stunned';
 
 interface ShadowFireball {
   root: TransformNode;
@@ -22,6 +23,7 @@ interface ShadowFireball {
   pos: Vector3;
   vel: Vector3;
   age: number;
+  grazed: boolean;
 }
 
 /**
@@ -49,14 +51,26 @@ export class KrampusAI {
   private readonly fireballCoreMat: PBRMaterial;
   private readonly fireballFlareMat: StandardMaterial;
   private readonly fireballRingMat: StandardMaterial;
+  private readonly beamMesh: Mesh;
+  private readonly beamMat: StandardMaterial;
   private readonly orbs: ShadowFireball[] = [];
 
   phase: KrampusPhase = 'dormant';
+  hp = 160;
+  maxHp = 160;
   private enabled = false;
   private timerToNextHunt = 999;
   private intervalSec = 40;
   private phaseTimer = 0;
   private attackTimer = 0;
+  private beamCooldown = 6.5;
+  private beamState: 'idle' | 'charging' | 'firing' = 'idle';
+  private beamTimer = 0;
+  private beamTargetY = 14.0;
+  private beamHitThisSweep = false;
+  private beamGrazedThisSweep = false;
+  private hitFlashTimer = 0;
+  private batsSummonedPhase3 = false;
 
   constructor(
     private readonly scene: Scene,
@@ -679,6 +693,22 @@ export class KrampusAI {
     this.fireballRingMat.alpha = 0.82;
     this.fireballRingMat.disableLighting = true;
 
+    // --- 7. PHASE 2/3 SWEEPING HELLFIRE BEAM WALL (Dive under or climb over, or Barrel Roll through!) ---
+    this.beamMat = new StandardMaterial('krampusHellfireBeamMat', scene);
+    this.beamMat.emissiveColor = new Color3(1.0, 0.28, 0.08);
+    this.beamMat.diffuseColor = Color3.Black();
+    this.beamMat.alpha = 0.88;
+    this.beamMat.disableLighting = true;
+
+    this.beamMesh = MeshBuilder.CreateCylinder(
+      'krampusHellfireBeam',
+      { diameter: 1.9, height: 64, tessellation: 12 },
+      scene
+    );
+    this.beamMesh.rotation.z = Math.PI / 2;
+    this.beamMesh.material = this.beamMat;
+    this.beamMesh.isVisible = false;
+
     this.root.setEnabled(false);
   }
 
@@ -703,21 +733,73 @@ export class KrampusAI {
     ringB.material = this.fireballRingMat;
     ringB.parent = fRoot;
 
-    this.orbs.push({ root: fRoot, ringA, ringB, pos: origin.clone(), vel, age: 0 });
+    this.orbs.push({ root: fRoot, ringA, ringB, pos: origin.clone(), vel, age: 0, grazed: false });
   }
 
-  reset(enabled: boolean, firstAtSec: number, intervalSec: number): void {
+  reset(enabled: boolean, firstAtSec: number, intervalSec: number, maxHp = 160): void {
     this.enabled = enabled;
     this.phase = 'dormant';
+    this.maxHp = Math.max(80, maxHp);
+    this.hp = this.maxHp;
     this.timerToNextHunt = firstAtSec;
     this.intervalSec = intervalSec;
     this.phaseTimer = 0;
     this.attackTimer = 0;
+    this.beamCooldown = 5.5;
+    this.beamState = 'idle';
+    this.beamTimer = 0;
+    this.beamHitThisSweep = false;
+    this.beamGrazedThisSweep = false;
+    this.hitFlashTimer = 0;
+    this.batsSummonedPhase3 = false;
+    this.beamMesh.isVisible = false;
     this.krampusLight.intensity = 0;
     this.smokeAura.stop();
     this.emberSparks.stop();
     this.root.setEnabled(false);
     this.clearOrbs();
+  }
+
+  scaleMaxHp(nextMaxHp: number): void {
+    this.maxHp = Math.max(80, nextMaxHp);
+  }
+
+  get worldPosition(): Vector3 {
+    return this.root.position;
+  }
+
+  get hpRatio(): number {
+    return Math.max(0, Math.min(1, this.hp / Math.max(1, this.maxHp)));
+  }
+
+  get bossPhaseNumber(): 1 | 2 | 3 {
+    const r = this.hpRatio;
+    if (r <= 0.35) return 3;
+    if (r <= 0.68) return 2;
+    return 1;
+  }
+
+  get isBeamWarning(): boolean {
+    return this.beamState === 'charging' || this.beamState === 'firing';
+  }
+
+  isCombatTargetable(): boolean {
+    return this.root.isEnabled() && (this.phase === 'warning' || this.phase === 'chasing' || this.phase === 'staggered');
+  }
+
+  damageBoss(amount: number): { staggeredNow: boolean } {
+    if (!this.isCombatTargetable()) return { staggeredNow: false };
+    this.hp = Math.max(0, this.hp - amount);
+    this.hitFlashTimer = 0.14;
+    if (this.hp <= 0 && this.phase !== 'staggered') {
+      this.phase = 'staggered';
+      this.phaseTimer = 4.8;
+      this.beamState = 'idle';
+      this.beamMesh.isVisible = false;
+      this.clearOrbs();
+      return { staggeredNow: true };
+    }
+    return { staggeredNow: false };
   }
 
   private clearOrbs(): void {
@@ -728,21 +810,65 @@ export class KrampusAI {
   getIntensity(): number {
     if (this.phase === 'foreshadow') return 0.55;
     if (this.phase === 'warning') return 0.85;
-    if (this.phase === 'chasing') return 1.0;
+    if (this.phase === 'chasing' || this.phase === 'staggered') return 1.0;
     return 0;
   }
 
+  /**
+   * Snow Shield Pulse (E) can Banish Krampus cleanly once his HP is broken (staggered)
+   * or below 40% HP while within range! Above 40%, E deals heavy stagger damage instead
+   * so the boss is a true multi-phase fight rather than a 1-button instant delete.
+   */
   canBeBanished(sleighPos: Vector3, pulseRadius: number): boolean {
-    if (this.phase !== 'chasing' && this.phase !== 'warning') return false;
-    return Vector3.Distance(sleighPos, this.root.position) <= pulseRadius;
+    if (!this.root.isEnabled()) return false;
+    if (this.phase === 'staggered') {
+      return Vector3.Distance(sleighPos, this.root.position) <= pulseRadius * 1.45;
+    }
+    if (this.phase === 'chasing' && this.hpRatio <= 0.4) {
+      return Vector3.Distance(sleighPos, this.root.position) <= pulseRadius;
+    }
+    return false;
   }
 
   tryBanish(sleighPos: Vector3, pulseRadius: number): boolean {
     if (!this.canBeBanished(sleighPos, pulseRadius)) return false;
     this.phase = 'stunned';
-    this.phaseTimer = 2.0;
+    this.phaseTimer = 2.1;
+    this.beamState = 'idle';
+    this.beamMesh.isVisible = false;
     this.clearOrbs();
     return true;
+  }
+
+  /**
+   * When Santa fires Snow Shield Pulse while Krampus is still above 40% HP,
+   * it stuns his beam, reflects all nearby fireballs, and deals solid frost damage!
+   */
+  applyShieldShockwave(
+    sleighPos: Vector3,
+    pulseRadius: number,
+    onParryFireball: (origin: Vector3, krampusPos: Vector3) => void
+  ): { hitBoss: boolean; parriedCount: number; staggeredNow: boolean } {
+    let parriedCount = 0;
+    for (let i = this.orbs.length - 1; i >= 0; i--) {
+      const o = this.orbs[i];
+      if (Vector3.Distance(o.pos, sleighPos) <= pulseRadius) {
+        const origin = o.pos.clone();
+        o.root.dispose(false, true);
+        this.orbs.splice(i, 1);
+        parriedCount++;
+        if (this.root.isEnabled()) {
+          onParryFireball(origin, this.root.position.clone());
+        }
+      }
+    }
+    if (this.isCombatTargetable() && Vector3.Distance(sleighPos, this.root.position) <= pulseRadius * 1.15) {
+      this.beamState = 'idle';
+      this.beamMesh.isVisible = false;
+      const res = this.damageBoss(28);
+      return { hitBoss: true, parriedCount, staggeredNow: res.staggeredNow };
+    }
+    return { hitBoss: false, parriedCount, staggeredNow: false };
   }
 
   update(
@@ -750,13 +876,19 @@ export class KrampusAI {
     time: number,
     sleighPos: Vector3,
     sleighSpeedZ: number,
+    isEvadingOrShielded: boolean,
     callbacks: {
       onForeshadow: () => void;
       onChaseStart: () => void;
-      onHitPlayer: () => void;
+      onHitPlayer: (label: string) => void;
+      onParryFireball: (origin: Vector3, krampusPos: Vector3) => void;
+      onGrazed: () => void;
+      onBeamWarning: (highBeam: boolean) => void;
+      onSummonBats: () => void;
       onEscaped: () => void;
     }
   ): void {
+    // Update active magma fireballs with Barrel Roll Parry + Graze detection!
     for (let i = this.orbs.length - 1; i >= 0; i--) {
       const o = this.orbs[i];
       o.age += dt;
@@ -767,19 +899,40 @@ export class KrampusAI {
       o.ringB.rotation.x -= dt * 6.8;
       o.root.scaling.setAll(1 + Math.sin(time * 24 + i) * 0.1);
 
-      if (Vector3.Distance(o.pos, sleighPos) < 2.9) {
+      const dist = Vector3.Distance(o.pos, sleighPos);
+      // Timed Barrel Roll or active Snow Shield PARRIES fireballs straight back into Krampus!
+      if (isEvadingOrShielded && dist < 5.4) {
+        const origin = o.pos.clone();
         o.root.dispose(false, true);
         this.orbs.splice(i, 1);
-        callbacks.onHitPlayer();
+        callbacks.onParryFireball(origin, this.root.position.clone());
         continue;
       }
-      if (o.age > 3.2 || o.pos.z < sleighPos.z - 16) {
+      if (dist < 2.85) {
+        o.root.dispose(false, true);
+        this.orbs.splice(i, 1);
+        callbacks.onHitPlayer('Struck by Krampus Shadow Fire!');
+        continue;
+      }
+      if (!o.grazed && o.pos.z < sleighPos.z + 2.5 && dist < GAME_CONFIG.combat.grazeRadius) {
+        o.grazed = true;
+        callbacks.onGrazed();
+      }
+      if (o.age > 3.4 || o.pos.z < sleighPos.z - 16) {
         o.root.dispose(false, true);
         this.orbs.splice(i, 1);
       }
     }
 
     if (!this.enabled) return;
+
+    if (this.hitFlashTimer > 0) {
+      this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+      const flash = 1 + Math.sin(time * 65) * 0.08;
+      this.body.scaling.setAll(flash);
+    } else {
+      this.body.scaling.setAll(1);
+    }
 
     // Powerful articulated wing beats, menacing claw sway, tattered cloak flutter & hellfire flicker!
     if (this.root.isEnabled()) {
@@ -821,12 +974,16 @@ export class KrampusAI {
       this.phaseTimer -= dt;
       if (this.phaseTimer <= 0) {
         this.phase = 'warning';
-        this.phaseTimer = 2.0;
+        this.phaseTimer = 1.65;
+        this.hp = this.maxHp;
+        this.beamState = 'idle';
+        this.beamCooldown = 5.0;
+        this.batsSummonedPhase3 = false;
         this.root.setEnabled(true);
         this.krampusLight.intensity = 2.8;
         this.smokeAura.start();
         this.emberSparks.start();
-        this.root.position.set(sleighPos.x + 14, sleighPos.y + 8, sleighPos.z + 28);
+        this.root.position.set(sleighPos.x + 14, sleighPos.y + 8, sleighPos.z + 30);
         callbacks.onChaseStart();
       }
       return;
@@ -834,13 +991,13 @@ export class KrampusAI {
 
     if (this.phase === 'warning') {
       this.phaseTimer -= dt;
-      const target = new Vector3(sleighPos.x * 0.6, sleighPos.y + 3.4, sleighPos.z + 20);
-      Vector3.LerpToRef(this.root.position, target, Math.min(1, dt * 3.5), this.root.position);
+      const target = new Vector3(sleighPos.x * 0.55, sleighPos.y + 3.0, sleighPos.z + 24);
+      Vector3.LerpToRef(this.root.position, target, Math.min(1, dt * 3.8), this.root.position);
       this.body.rotation.y = Math.sin(time * 3) * 0.18;
       if (this.phaseTimer <= 0) {
         this.phase = 'chasing';
-        this.phaseTimer = 13.5;
-        this.attackTimer = 1.6;
+        this.phaseTimer = 26.0; // Generous duel duration so multi-phase boss fight feels epic!
+        this.attackTimer = 1.1;
       }
       return;
     }
@@ -848,26 +1005,111 @@ export class KrampusAI {
     if (this.phase === 'chasing') {
       this.phaseTimer -= dt;
       this.attackTimer -= dt;
+      const pNum = this.bossPhaseNumber;
 
-      const swayX = Math.sin(time * 1.9) * 12;
-      const target = new Vector3(
-        sleighPos.x * 0.5 + swayX,
-        sleighPos.y + 2.6 + Math.cos(time * 3.1) * 1.35,
-        sleighPos.z + 18.5
-      );
-      Vector3.LerpToRef(this.root.position, target, Math.min(1, dt * 3.8), this.root.position);
-      this.body.position.y = Math.sin(time * 4.8) * 0.38;
-      this.body.rotation.z = Math.sin(time * 2.4) * 0.12;
-
-      if (this.attackTimer <= 0) {
-        this.attackTimer = 2.15;
-        const spawnPos = this.root.position.add(new Vector3(1.8, 2.2, -2.2));
-        const dir = sleighPos.subtract(spawnPos);
-        const travelTime = 1.05;
-        const vel = new Vector3(dir.x / travelTime, dir.y / travelTime, sleighSpeedZ - 16);
-        this.spawnFireball(spawnPos, vel);
+      // Phase 3 triggers an immediate reinforcement wave of Shadow Bats!
+      if (pNum === 3 && !this.batsSummonedPhase3) {
+        this.batsSummonedPhase3 = true;
+        callbacks.onSummonBats();
       }
 
+      const swaySpeed = pNum === 3 ? 2.6 : pNum === 2 ? 2.15 : 1.75;
+      const swayX = Math.sin(time * swaySpeed) * 14;
+      const target = new Vector3(
+        sleighPos.x * 0.45 + swayX,
+        Math.max(14.5, Math.min(22.5, sleighPos.y + 2.2 + Math.cos(time * 2.9) * 2.0)),
+        sleighPos.z + (pNum === 3 ? 20.5 : 23.5)
+      );
+      Vector3.LerpToRef(this.root.position, target, Math.min(1, dt * 4.2), this.root.position);
+      this.body.position.y = Math.sin(time * 5.2) * 0.4;
+      this.body.rotation.z = Math.sin(time * 2.6) * 0.14;
+
+      // Phase 2 & 3: Telegraphed Horizontal Sweeping Hellfire Beam Wall (dive under or climb over!)
+      if (pNum >= 2) {
+        if (this.beamState === 'idle') {
+          this.beamCooldown -= dt;
+          if (this.beamCooldown <= 0) {
+            this.beamState = 'charging';
+            this.beamTimer = 1.25;
+            this.beamHitThisSweep = false;
+            this.beamGrazedThisSweep = false;
+            const highBeam = Math.random() < 0.5;
+            this.beamTargetY = highBeam ? 19.6 : 13.4;
+            this.beamMesh.isVisible = true;
+            this.beamMesh.scaling.set(0.18, 1, 0.18);
+            this.beamMat.emissiveColor.set(1.0, 0.62, 0.14);
+            this.beamMat.alpha = 0.45;
+            callbacks.onBeamWarning(highBeam);
+          }
+        } else if (this.beamState === 'charging') {
+          this.beamTimer -= dt;
+          this.beamMesh.position.set(0, this.beamTargetY, sleighPos.z + 10);
+          const pulse = 0.2 + Math.abs(Math.sin(time * 24)) * 0.22;
+          this.beamMesh.scaling.set(pulse, 1, pulse);
+          if (this.beamTimer <= 0) {
+            this.beamState = 'firing';
+            this.beamTimer = 0.95;
+            this.beamMat.emissiveColor.set(1.0, 0.2, 0.06);
+            this.beamMat.alpha = 0.92;
+          }
+        } else if (this.beamState === 'firing') {
+          this.beamTimer -= dt;
+          this.beamMesh.position.set(0, this.beamTargetY, sleighPos.z + 1.5);
+          const thick = 1.15 + Math.sin(time * 45) * 0.22;
+          this.beamMesh.scaling.set(thick, 1, thick);
+
+          const dy = Math.abs(sleighPos.y - this.beamTargetY);
+          if (!this.beamHitThisSweep && !isEvadingOrShielded && dy < 2.2) {
+            this.beamHitThisSweep = true;
+            callbacks.onHitPlayer('Scorched by Krampus Hellfire Beam!');
+          } else if (!this.beamHitThisSweep && !this.beamGrazedThisSweep && dy < 4.5) {
+            this.beamGrazedThisSweep = true;
+            callbacks.onGrazed();
+          }
+
+          if (this.beamTimer <= 0) {
+            this.beamState = 'idle';
+            this.beamMesh.isVisible = false;
+            this.beamCooldown = pNum === 3 ? 5.2 : 6.8;
+          }
+        }
+      }
+
+      // Aimed Magma Fireball Volleys (Phase 1: 2-orb spread, Phase 2/3: 3-orb spread!)
+      if (this.attackTimer <= 0 && this.beamState !== 'firing') {
+        this.attackTimer = pNum === 3 ? 1.55 : pNum === 2 ? 1.85 : 2.05;
+        const spawnPos = this.root.position.add(new Vector3(1.6, 2.0, -2.2));
+        const dir = sleighPos.subtract(spawnPos);
+        const travelTime = pNum === 3 ? 0.92 : 1.05;
+        const spreads = pNum === 1 ? [-5.5, 5.5] : [-9.5, 0, 9.5];
+        for (const sx of spreads) {
+          const vel = new Vector3((dir.x + sx) / travelTime, dir.y / travelTime, sleighSpeedZ - 18);
+          this.spawnFireball(spawnPos, vel);
+        }
+      }
+
+      if (this.phaseTimer <= 0) {
+        this.phase = 'dormant';
+        this.timerToNextHunt = this.intervalSec;
+        this.beamState = 'idle';
+        this.beamMesh.isVisible = false;
+        this.krampusLight.intensity = 0;
+        this.smokeAura.stop();
+        this.emberSparks.stop();
+        this.root.setEnabled(false);
+        this.clearOrbs();
+        callbacks.onEscaped();
+      }
+      return;
+    }
+
+    if (this.phase === 'staggered') {
+      // HP broken! Krampus reels helplessly right ahead of Santa — press [E] to Banish Finish!
+      this.phaseTimer -= dt;
+      const target = new Vector3(sleighPos.x * 0.7, sleighPos.y + 1.5, sleighPos.z + 15.5);
+      Vector3.LerpToRef(this.root.position, target, Math.min(1, dt * 4.5), this.root.position);
+      this.body.rotation.z = Math.sin(time * 18) * 0.25;
+      this.body.rotation.y = Math.sin(time * 11) * 0.35;
       if (this.phaseTimer <= 0) {
         this.phase = 'dormant';
         this.timerToNextHunt = this.intervalSec;
@@ -875,7 +1117,7 @@ export class KrampusAI {
         this.smokeAura.stop();
         this.emberSparks.stop();
         this.root.setEnabled(false);
-        this.clearOrbs();
+        this.body.rotation.set(0, 0, 0);
         callbacks.onEscaped();
       }
       return;
@@ -900,6 +1142,8 @@ export class KrampusAI {
 
   dispose(): void {
     this.clearOrbs();
+    this.beamMesh.dispose();
+    this.beamMat.dispose();
     this.smokeAura.dispose();
     this.emberSparks.dispose();
     this.krampusLight.dispose();

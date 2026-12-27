@@ -7,7 +7,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 
-import { GIFTS, REGULAR_GIFT_KINDS, giftMatchesRequest, type GiftKind } from '../data/gifts';
+import { GIFTS, REGULAR_GIFT_KINDS, type GiftKind } from '../data/gifts';
 import {
   buildSculptedGiftMesh,
   GIFT_REALISTIC_PALETTES,
@@ -260,21 +260,18 @@ export class GiftSystem {
     this.manualSlotLockTimer = 2.4;
   }
 
+  cycleSlotPrev(): void {
+    if (this.inventory.length === 0) return;
+    this.selectedSlot = (this.selectedSlot - 1 + this.inventory.length) % this.inventory.length;
+    this.manualSlotLockTimer = 2.4;
+  }
+
   /**
-   * Smart-assist: when flying over a chimney, auto-highlights the exact matching gift
-   * (or Golden Parol wildcard) unless the player recently chose a slot manually.
+   * Manual skill-matching mode: players choose the exact matching gift slot with Q / Scroll / 1–8
+   * (removed passive auto-switch so matching chimneys requires genuine skill!).
    */
-  suggestSlotForRequest(requested: GiftKind | null): void {
-    if (!requested || this.inventory.length === 0 || this.manualSlotLockTimer > 0) return;
-    const exactIdx = this.inventory.findIndex((g) => g === requested);
-    if (exactIdx !== -1) {
-      this.selectedSlot = exactIdx;
-      return;
-    }
-    const wildcardIdx = this.inventory.findIndex((g) => giftMatchesRequest(g, requested));
-    if (wildcardIdx !== -1) {
-      this.selectedSlot = wildcardIdx;
-    }
+  suggestSlotForRequest(_requested: GiftKind | null): void {
+    // Intentionally manual — player selects gift color actively for real challenge!
   }
 
   consumeSelectedGift(): GiftKind | null {
