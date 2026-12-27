@@ -35,6 +35,7 @@ export class RunManager {
   private hudEmitAccum = 0;
   private dropCooldown = 0;
   private boostSfxCooldown = 0;
+  private hitStopTimer = 0;
 
   constructor(
     private readonly events: EventBus,
@@ -88,7 +89,7 @@ export class RunManager {
 
     this.sleighRig.setSkin(this.mods.sleigh);
     this.sleighRig.setInventoryPreview(this.gifts.getInventory());
-    this.camera.setMode('FLIGHT_FOLLOW');
+    this.camera.setMode('FLIGHT_FOLLOW', this.flight.position);
     this.sound.setMusicIntensity(this.mission.weather === 'krampus_storm' ? 'krampus' : 'action');
 
     this.events.emit('feedback:toast', {
@@ -153,11 +154,13 @@ export class RunManager {
     if (this.krampus.tryBanish(this.flight.position, pulseRadius)) {
       this.krampusBanishes++;
       this.score += GAME_CONFIG.delivery.scores.krampusBanish;
-      this.camera.addShake(1.1, 0.35);
+      this.hitStopTimer = 0.055; // Crisp 55ms impact freeze-frame for dramatic banish punch!
+      this.camera.addFovPunch(-0.09);
+      this.camera.addShake(1.25, 0.38);
       this.sound.playKrampusBanished();
       this.sound.setMusicIntensity('action');
       this.events.emit('feedback:toast', {
-        text: '⚡ KRAMPUS BANISHED!',
+        text: 'KRAMPUS BANISHED!',
         subtext: `+${GAME_CONFIG.delivery.scores.krampusBanish} Bonus`,
         tone: 'gold'
       });
@@ -247,6 +250,13 @@ export class RunManager {
 
   update(dt: number, totalTime: number, input: FlightInputState): void {
     if (!this.active) return;
+
+    // Brief dramatic hit-stop freeze on Krampus banish while letting camera shake/FOV breathe
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+      this.camera.update(dt, totalTime, this.flight.position, this.flight.bankAngle, this.flight.boostActive);
+      return;
+    }
 
     this.elapsedSec += dt;
     if (this.dropCooldown > 0) this.dropCooldown = Math.max(0, this.dropCooldown - dt);
@@ -347,11 +357,17 @@ export class RunManager {
           }
 
           this.sound.playDeliverySuccess(this.combo, outcome.grade === 'perfect', outcome.isParolBonus);
+          if (outcome.isParolBonus) {
+            this.camera.addFovPunch(0.075);
+            this.camera.addShake(0.42, 0.18);
+          } else if (outcome.grade === 'perfect') {
+            this.camera.addFovPunch(0.038);
+          }
           const mult = getComboMultiplier(this.combo);
           const title = outcome.isParolBonus
-            ? `✦ NOCHE BUENA PAROL ${outcome.grade.toUpperCase()}!`
+            ? `NOCHE BUENA PAROL ${outcome.grade.toUpperCase()}!`
             : outcome.grade === 'perfect'
-              ? '★ PERFECT CHIMNEY DROP!'
+              ? 'PERFECT CHIMNEY DROP!'
               : outcome.grade === 'good'
                 ? 'GOOD DELIVERY!'
                 : 'NEAR MISS!';

@@ -12,6 +12,7 @@ export interface MainMenuActions {
   onOpenEndless: () => void;
   onOpenSkillTree: () => void;
   onOpenWorkshop: () => void;
+  onOpenLeaderboard: () => void;
   onOpenAccount: () => void;
   onToggleMute: () => void;
   onCycleQuality: () => void;
@@ -90,6 +91,15 @@ export class MainMenuUI {
         </div>
 
         <div class="utility-strip velvet-bar">
+          <button
+            class="util-btn brass-pill"
+            data-act="leaderboard"
+            aria-label="Open Hall of Fame Leaderboard"
+          >
+            ${icon('trophy', 15)}
+            <span>Hall of Fame</span>
+          </button>
+          <span class="strip-sep" aria-hidden="true"></span>
           <button
             class="util-btn ${p.muted ? '' : 'active'}"
             data-act="mute"
@@ -201,6 +211,7 @@ export class MainMenuUI {
     this.element.querySelector('[data-act="endless"]')?.addEventListener('click', () => this.actions.onOpenEndless());
     this.element.querySelector('[data-act="skills"]')?.addEventListener('click', () => this.actions.onOpenSkillTree());
     this.element.querySelector('[data-act="workshop"]')?.addEventListener('click', () => this.actions.onOpenWorkshop());
+    this.element.querySelector('[data-act="leaderboard"]')?.addEventListener('click', () => this.actions.onOpenLeaderboard());
     this.element.querySelector('[data-act="account"]')?.addEventListener('click', () => this.actions.onOpenAccount());
     this.element.querySelector('[data-act="mute"]')?.addEventListener('click', () => {
       this.actions.onToggleMute();

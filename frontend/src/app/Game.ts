@@ -35,6 +35,7 @@ import { AccountModalUI } from '../ui/AccountModal';
 import { CampaignMapUI } from '../ui/CampaignMap';
 import { ChristmasSkillTreeUI } from '../ui/ChristmasSkillTree';
 import { GameHUD } from '../ui/GameHUD';
+import { LeaderboardModalUI } from '../ui/LeaderboardModal';
 import { MainMenuUI } from '../ui/MainMenu';
 import { MobileControlsUI } from '../ui/MobileControls';
 import { ResultsScreenUI } from '../ui/ResultsScreen';
@@ -73,10 +74,14 @@ export class Game {
   private readonly mobileUI: MobileControlsUI;
   private readonly resultsUI: ResultsScreenUI;
   private readonly accountModalUI: AccountModalUI;
+  private readonly leaderboardModalUI: LeaderboardModalUI;
 
   private readonly keysDown = new Set<string>();
   private totalTime = 0;
   private menuCruiseZ = 0;
+  private workshopDragPointerId: number | null = null;
+  private workshopLastX = 0;
+  private workshopLastY = 0;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -182,6 +187,12 @@ export class Game {
       if (this.state.screen === 'CAMPAIGN_MAP') this.campaignUI.render();
     });
 
+    this.leaderboardModalUI = new LeaderboardModalUI(this.leaderboard, (mode) => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      this.startMission(mode);
+    });
+
     this.mainMenuUI = new MainMenuUI(this.progression, this.leaderboard, this.cloudAuth, {
       onQuickPlay: () => {
         this.sound.unlock();
@@ -217,6 +228,11 @@ export class Game {
         this.sound.unlock();
         this.sound.playUiClick();
         this.state.transition('WORKSHOP');
+      },
+      onOpenLeaderboard: () => {
+        this.sound.unlock();
+        this.sound.playUiClick();
+        this.leaderboardModalUI.open('endless');
       },
       onOpenAccount: () => {
         this.sound.unlock();
@@ -347,7 +363,8 @@ export class Game {
       this.hudUI.element,
       this.mobileUI.element,
       this.resultsUI.element,
-      this.accountModalUI.element
+      this.accountModalUI.element,
+      this.leaderboardModalUI.element
     );
 
     this.events.on('hud:update', (snap) => {
@@ -431,6 +448,7 @@ export class Game {
   private startMission(id: MissionId): void {
     this.resultsUI.hide();
     this.accountModalUI.close();
+    this.leaderboardModalUI.close();
     this.state.transition('PLAYING');
     this.runManager.startRun(id);
     this.sleighRig.resetTrail(this.flight.position);
@@ -458,9 +476,13 @@ export class Game {
     if (screen === 'WORKSHOP') {
       this.camera.setMode('WORKSHOP_SHOWCASE');
       this.village.setWeatherVisuals('clear_aurora', 0, 0);
+      this.canvas.style.cursor = 'grab';
     } else if (screen === 'MENU' || screen === 'CAMPAIGN_MAP' || screen === 'SKILL_TREE' || screen === 'RESULTS') {
       this.camera.setMode('MENU_ORBIT');
       this.village.setWeatherVisuals('clear_aurora', 0, 0);
+      this.canvas.style.cursor = 'default';
+    } else {
+      this.canvas.style.cursor = 'default';
     }
   }
 
@@ -510,6 +532,15 @@ export class Game {
 
     this.canvas.addEventListener('pointerdown', (e) => {
       this.sound.unlock();
+      if (this.state.screen === 'WORKSHOP') {
+        this.workshopDragPointerId = e.pointerId;
+        this.workshopLastX = e.clientX;
+        this.workshopLastY = e.clientY;
+        this.canvas.setPointerCapture(e.pointerId);
+        this.camera.setWorkshopDragging(true);
+        this.canvas.style.cursor = 'grabbing';
+        return;
+      }
       if (this.state.screen !== 'PLAYING') return;
       if (e.pointerType === 'touch') return;
       if (e.button === 0) {
@@ -518,6 +549,24 @@ export class Game {
         this.runManager.triggerShieldPulse();
       }
     });
+
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (this.state.screen !== 'WORKSHOP' || this.workshopDragPointerId !== e.pointerId) return;
+      const dx = e.clientX - this.workshopLastX;
+      const dy = e.clientY - this.workshopLastY;
+      this.workshopLastX = e.clientX;
+      this.workshopLastY = e.clientY;
+      this.camera.dragWorkshopOrbit(dx, dy);
+    });
+
+    const endWorkshopDrag = (e: PointerEvent) => {
+      if (this.workshopDragPointerId !== e.pointerId) return;
+      this.workshopDragPointerId = null;
+      this.camera.setWorkshopDragging(false);
+      this.canvas.style.cursor = this.state.screen === 'WORKSHOP' ? 'grab' : 'default';
+    };
+    this.canvas.addEventListener('pointerup', endWorkshopDrag);
+    this.canvas.addEventListener('pointercancel', endWorkshopDrag);
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 

@@ -40,6 +40,7 @@ export class GameHUD {
   private readonly fxBlizzardEl: HTMLElement;
   private readonly fxKrampusEl: HTMLElement;
   private readonly fxBoostEl: HTMLElement;
+  private readonly fxSpeedlinesEl: HTMLElement;
   private readonly fxComboEl: HTMLElement;
   private readonly onboardingHintEl: HTMLElement;
 
@@ -52,6 +53,7 @@ export class GameHUD {
       <div class="fx-vignette blizzard" id="fx-blizzard"></div>
       <div class="fx-vignette krampus" id="fx-krampus"></div>
       <div class="fx-vignette boost" id="fx-boost"></div>
+      <div class="fx-speedlines" id="fx-speedlines"></div>
       <div class="fx-vignette aurora-combo" id="fx-combo"></div>
 
       <div class="hud-top">
@@ -161,6 +163,7 @@ export class GameHUD {
     this.fxBlizzardEl = this.element.querySelector('#fx-blizzard')!;
     this.fxKrampusEl = this.element.querySelector('#fx-krampus')!;
     this.fxBoostEl = this.element.querySelector('#fx-boost')!;
+    this.fxSpeedlinesEl = this.element.querySelector('#fx-speedlines')!;
     this.fxComboEl = this.element.querySelector('#fx-combo')!;
     this.onboardingHintEl = this.element.querySelector('#hud-controls-hint')!;
 
@@ -179,6 +182,7 @@ export class GameHUD {
       this.fxBlizzardEl.classList.remove('active');
       this.fxKrampusEl.classList.remove('active');
       this.fxBoostEl.classList.remove('active');
+      this.fxSpeedlinesEl.classList.remove('active');
       this.fxComboEl.classList.remove('active');
       this.lockPillEl.classList.remove('visible');
     }
@@ -241,6 +245,7 @@ export class GameHUD {
     this.fxBlizzardEl.classList.toggle('active', snap.weatherLabel === 'Blizzard');
     this.fxKrampusEl.classList.toggle('active', snap.krampusThreatRatio > 0.2);
     this.fxBoostEl.classList.toggle('active', snap.boostActive);
+    this.fxSpeedlinesEl.classList.toggle('active', snap.boostActive);
     this.fxComboEl.classList.toggle('active', snap.comboMult >= 3.0);
 
     this.onboardingHintEl.textContent =

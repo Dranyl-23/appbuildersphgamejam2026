@@ -86,6 +86,10 @@ export class WorkshopUI {
         <button class="btn btn-ghost btn-sm" data-act="back">${icon('arrowLeft', 15)} Main Menu</button>
       </header>
 
+      <div class="workshop-orbit-hint velvet-bar" aria-hidden="true">
+        ${icon('sync', 14)} Drag anywhere to spin sleigh 360°
+      </div>
+
       <aside class="workshop-dock folio-panel" aria-label="Sleigh Customization">
         ${panelFiligreeCorners()}
         <div style="display:flex;flex-direction:column;gap:7px;">
