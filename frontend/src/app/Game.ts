@@ -171,7 +171,7 @@ export class Game {
     this.delivery = new DeliverySystem(this.scene, this.textures);
     this.delivery.setVisible(false);
     this.hazards = new HazardSystem(this.scene);
-    this.krampus = new KrampusAI(this.scene, this.textures.softSmoke);
+    this.krampus = new KrampusAI(this.scene, this.textures);
 
     this.runManager = new RunManager(
       this.events,

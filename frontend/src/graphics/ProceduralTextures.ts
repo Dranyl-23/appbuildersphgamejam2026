@@ -28,6 +28,9 @@ export interface ProceduralTexturePack {
   giftWrapPaper: DynamicTexture;
   giftWrapBump: DynamicTexture;
   balloonCanopy: DynamicTexture;
+  krampusFur: DynamicTexture;
+  krampusWing: DynamicTexture;
+  krampusHorn: DynamicTexture;
   beaconBeam: DynamicTexture;
   softSnow: DynamicTexture;
   softSparkle: DynamicTexture;
@@ -985,6 +988,100 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     balloonCanopy.update();
   }
 
+  // 17d. Krampus Shaggy Obsidian Beast Fur Texture (charcoal-black fur with subtle crimson-ember depth!)
+  const krampusFur = track(new DynamicTexture('krampusFurTex', 256, scene, true));
+  {
+    const ctx = krampusFur.getContext();
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0.0, '#121218');
+    g.addColorStop(0.55, '#1d1922');
+    g.addColorStop(1.0, '#0c0a10');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Layered shaggy beast fur tufts
+    for (let i = 0; i < 650; i++) {
+      const x = (i * 53) % 256;
+      const y = (i * 89) % 256;
+      const len = 10 + (i % 14);
+      const sway = ((i % 7) - 3) * 1.4;
+      ctx.strokeStyle =
+        i % 9 === 0
+          ? 'rgba(138, 42, 46, 0.24)'
+          : i % 3 === 0
+            ? 'rgba(66, 68, 84, 0.34)'
+            : 'rgba(8, 7, 12, 0.65)';
+      ctx.lineWidth = i % 4 === 0 ? 2.2 : 1.3;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + sway, y + len);
+      ctx.stroke();
+    }
+    krampusFur.update();
+  }
+
+  // 17e. Krampus Veined Leathery Bat-Wing Membrane (charcoal leather + glowing crimson-ember veins + ragged lower edge)
+  const krampusWing = track(new DynamicTexture('krampusWingTex', { width: 512, height: 256 }, scene, true));
+  {
+    const ctx = krampusWing.getContext();
+    ctx.clearRect(0, 0, 512, 256);
+
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0.0, '#141219');
+    g.addColorStop(0.42, '#22151f');
+    g.addColorStop(0.78, '#36121b');
+    g.addColorStop(1.0, '#1b0b12');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Organic stretched leather folds & crimson-lit translucent webbing
+    for (let i = 0; i < 42; i++) {
+      const rx = (i * 37) % 512;
+      const ry = 40 + ((i * 59) % 180);
+      const rad = 26 + (i % 4) * 18;
+      const glow = ctx.createRadialGradient(rx, ry, 2, rx, ry, rad);
+      glow.addColorStop(0, 'rgba(145, 28, 36, 0.24)');
+      glow.addColorStop(1, 'rgba(20, 10, 16, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(rx, ry, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Fine branching dark & ember veins radiating from top wing bone
+    for (let v = 0; v < 24; v++) {
+      const startX = (v / 24) * 512;
+      ctx.strokeStyle = v % 3 === 0 ? 'rgba(180, 46, 38, 0.34)' : 'rgba(10, 8, 14, 0.55)';
+      ctx.lineWidth = v % 4 === 0 ? 2.4 : 1.2;
+      ctx.beginPath();
+      ctx.moveTo(startX, 0);
+      ctx.quadraticCurveTo(startX + (v % 2 === 0 ? 24 : -24), 125, startX + (v % 3 - 1) * 32, 256);
+      ctx.stroke();
+    }
+    krampusWing.update();
+  }
+
+  // 17f. Ridged Ancient Ram Horn Keratin Texture
+  const krampusHorn = track(new DynamicTexture('krampusHornTex', { width: 256, height: 128 }, scene, true));
+  {
+    const ctx = krampusHorn.getContext();
+    const g = ctx.createLinearGradient(0, 0, 256, 0);
+    g.addColorStop(0.0, '#2a2428');
+    g.addColorStop(0.5, '#4c4246');
+    g.addColorStop(1.0, '#181418');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 128);
+
+    // Raised keratin growth rings along the horn length
+    for (let x = 0; x < 256; x += 10) {
+      ctx.fillStyle = 'rgba(14, 11, 15, 0.65)';
+      ctx.fillRect(x, 0, 4, 128);
+      ctx.fillStyle = 'rgba(138, 122, 118, 0.36)';
+      ctx.fillRect(x + 4, 0, 3, 128);
+    }
+    krampusHorn.update();
+  }
+
   // 18. Soft Vertical-Fade Chimney Beam & Particle Textures
   const beaconBeam = track(new DynamicTexture('beaconBeamTex', { width: 64, height: 256 }, scene, false));
   {
@@ -1081,6 +1178,9 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     giftWrapPaper,
     giftWrapBump,
     balloonCanopy,
+    krampusFur,
+    krampusWing,
+    krampusHorn,
     beaconBeam,
     softSnow,
     softSparkle,
