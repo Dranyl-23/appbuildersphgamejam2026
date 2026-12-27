@@ -1,10 +1,14 @@
-import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
+import '@babylonjs/core/Particles/particleSystemComponent';
+
 import { GIFTS, type GiftKind } from '../data/gifts';
 import type { SleighDefinition } from '../data/sleighs';
 
@@ -18,6 +22,7 @@ export interface SleighRig {
   setSkin: (skin: SleighDefinition) => void;
   setInventoryPreview: (gifts: GiftKind[]) => void;
   triggerThrowAnim: () => void;
+  triggerFrostNovaWave: () => void;
   updateAnimation: (
     dt: number,
     time: number,
@@ -48,8 +53,24 @@ function makeMat(
   return m;
 }
 
+function createSparkleTexture(scene: Scene): DynamicTexture {
+  const tex = new DynamicTexture('sleighSparkleTex', 64, scene, false);
+  const ctx = tex.getContext();
+  ctx.clearRect(0, 0, 64, 64);
+  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 28);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.45, 'rgba(255,220,120,0.85)');
+  grad.addColorStop(1, 'rgba(255,190,60,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  tex.hasAlpha = true;
+  tex.update();
+  return tex;
+}
+
 /**
- * Builds a cohesive, stylized procedural low-poly Sleigh + Heroic Santa + 3-Reindeer Team (led by Rudolph).
+ * Builds a stylized procedural low-poly Sleigh + Heroic Santa + 3-Reindeer Team (led by Rudolph),
+ * complete with glittering magical runner trails and an expanding 3D Frost Nova shockwave ring!
  */
 export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): SleighRig {
   const root = new TransformNode('sleighRoot', scene);
@@ -76,7 +97,6 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
   baseHull.material = bodyMat;
   baseHull.parent = bodyTilt;
 
-  // Curved prow nose
   const prow = MeshBuilder.CreateCylinder('sleighProw', { diameter: 2.3, height: 1.0, tessellation: 12 }, scene);
   prow.rotation.z = Math.PI / 2;
   prow.scaling = new Vector3(0.75, 1, 0.75);
@@ -84,7 +104,6 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
   prow.material = bodyMat;
   prow.parent = bodyTilt;
 
-  // Side walls with golden trim
   for (const side of [-1, 1]) {
     const wall = MeshBuilder.CreateBox(`sleighWall_${side}`, { width: 0.22, height: 0.82, depth: 3.6 }, scene);
     wall.position.set(side * 1.12, 1.05, -0.1);
@@ -96,7 +115,6 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
     rail.material = trimMat;
     rail.parent = bodyTilt;
 
-    // Gilded Runners
     const runner = MeshBuilder.CreateBox(`runner_${side}`, { width: 0.16, height: 0.16, depth: 4.8 }, scene);
     runner.position.set(side * 1.05, -0.12, 0.25);
     runner.material = trimMat;
@@ -108,7 +126,6 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
     curl.material = trimMat;
     curl.parent = bodyTilt;
 
-    // Struts connecting hull to runners
     for (const zOff of [-1.2, 0.2, 1.4]) {
       const strut = MeshBuilder.CreateBox(`strut_${side}_${zOff}`, { width: 0.14, height: 0.55, depth: 0.14 }, scene);
       strut.position.set(side * 1.05, 0.16, zOff);
@@ -116,14 +133,12 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
       strut.parent = bodyTilt;
     }
 
-    // Glowing warm twin lanterns at front prow
     const lantern = MeshBuilder.CreateSphere(`lantern_${side}`, { diameter: 0.36, segments: 8 }, scene);
     lantern.position.set(side * 1.24, 1.38, 1.82);
     lantern.material = glowMat;
     lantern.parent = bodyTilt;
   }
 
-  // High backrest & green velvet cushion
   const backrest = MeshBuilder.CreateBox('sleighBackrest', { width: 2.25, height: 1.45, depth: 0.32 }, scene);
   backrest.position.set(0, 1.35, -1.8);
   backrest.rotation.x = -0.18;
@@ -140,7 +155,7 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
   cushion.material = seatMat;
   cushion.parent = bodyTilt;
 
-  // --- VARIANT SPECIAL DECORATIONS (Toggled per Sleigh Skin!) ---
+  // --- VARIANT DECORATIONS ---
   const parolGroup = new TransformNode('parolDecor', scene);
   parolGroup.parent = bodyTilt;
   const parolMat = makeMat(scene, 'parolCrestMat', [1, 0.82, 0.22], [1.0, 0.78, 0.18]);
@@ -189,7 +204,7 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
     fin.parent = iceCrystalGroup;
   }
 
-  // --- BOOST AFTERBURNER FLAMES ---
+  // --- BOOST FLAMES ---
   const flameMat = makeMat(scene, 'boostFlameMat', [0.25, 0.95, 1.0], [0.25, 0.95, 1.0], 0.85);
   const boostFlames: Mesh[] = [];
   for (const side of [-0.72, 0.72]) {
@@ -205,6 +220,40 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
     flame.isVisible = false;
     boostFlames.push(flame);
   }
+
+  // --- MAGICAL SPARKLE RUNNER TRAIL ---
+  const trailEmitter = MeshBuilder.CreateBox('sleighTrailEmitter', { size: 0.2 }, scene);
+  trailEmitter.position.set(0, 0.15, -2.3);
+  trailEmitter.isVisible = false;
+  trailEmitter.parent = bodyTilt;
+
+  const sparkleTex = createSparkleTexture(scene);
+  const trailSystem = new ParticleSystem('sleighMagicTrail', 280, scene);
+  trailSystem.particleTexture = sparkleTex;
+  trailSystem.emitter = trailEmitter;
+  trailSystem.minEmitBox = new Vector3(-1.1, -0.25, -0.2);
+  trailSystem.maxEmitBox = new Vector3(1.1, 0.25, 0.2);
+  trailSystem.color1 = new Color4(initialSkin.glowRgb[0], initialSkin.glowRgb[1], initialSkin.glowRgb[2], 0.95);
+  trailSystem.color2 = new Color4(1.0, 0.92, 0.55, 0.85);
+  trailSystem.colorDead = new Color4(0.2, 0.6, 1.0, 0);
+  trailSystem.minSize = 0.28;
+  trailSystem.maxSize = 0.72;
+  trailSystem.minLifeTime = 0.38;
+  trailSystem.maxLifeTime = 0.78;
+  trailSystem.emitRate = 75;
+  trailSystem.direction1 = new Vector3(-0.9, -0.4, -5);
+  trailSystem.direction2 = new Vector3(0.9, 0.6, -9);
+  trailSystem.start();
+
+  // --- EXPANDING 3D FROST NOVA SHOCKWAVE RING ---
+  const novaMat = makeMat(scene, 'frostNovaMat', [0.35, 0.92, 1.0], [0.35, 0.94, 1.0], 0.9);
+  novaMat.disableLighting = true;
+  const frostNovaRing = MeshBuilder.CreateTorus('frostNovaRing', { diameter: 4.5, thickness: 0.35, tessellation: 28 }, scene);
+  frostNovaRing.position.set(0, 1.0, 1.2);
+  frostNovaRing.material = novaMat;
+  frostNovaRing.parent = root;
+  frostNovaRing.isVisible = false;
+  let frostNovaTimer = 0;
 
   // --- HEROIC SANTA ---
   const santaRoot = new TransformNode('santaRoot', scene);
@@ -263,7 +312,6 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
   pom.material = furWhiteMat;
   pom.parent = santaRoot;
 
-  // Throwing arm
   const santaArm = new TransformNode('santaThrowArm', scene);
   santaArm.position.set(0.58, 1.02, 0.1);
   santaArm.parent = santaRoot;
@@ -273,7 +321,7 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
   armMesh.material = santaRedMat;
   armMesh.parent = santaArm;
 
-  // --- REAR GIFT RACK (Shows actual carried gifts!) ---
+  // --- REAR GIFT RACK ---
   const giftSlotMeshes: { box: Mesh; mat: StandardMaterial }[] = [];
   for (let i = 0; i < 8; i++) {
     const col = i % 2;
@@ -287,7 +335,7 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
     giftSlotMeshes.push({ box, mat });
   }
 
-  // --- REINDEER TEAM (Rudolph front-center + 2 wing reindeer) ---
+  // --- REINDEER TEAM ---
   const deerBrownMat = makeMat(scene, 'deerBrownMat', [0.56, 0.36, 0.22], [0.07, 0.04, 0.02]);
   const deerCreamMat = makeMat(scene, 'deerCreamMat', [0.9, 0.84, 0.74], [0.08, 0.07, 0.05]);
   const antlerMat = makeMat(scene, 'antlerMat', [0.76, 0.62, 0.38], [0.12, 0.1, 0.05]);
@@ -332,7 +380,6 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
     dHead.material = deerCreamMat;
     dHead.parent = dRoot;
 
-    // Antlers
     for (const s of [-1, 1]) {
       const ant = MeshBuilder.CreateCylinder(`${spec.name}_ant_${s}`, { diameterTop: 0.05, diameterBottom: 0.1, height: 0.88, tessellation: 6 }, scene);
       ant.position.set(s * 0.28, 1.42, 0.86);
@@ -342,13 +389,11 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
       ant.parent = dRoot;
     }
 
-    // Rudolph's Iconic Glowing Red Beacon Nose!
     const nose = MeshBuilder.CreateSphere(`${spec.name}_nose`, { diameter: spec.isRudolph ? 0.34 : 0.16, segments: 8 }, scene);
     nose.position.set(0, 0.95, 1.42);
     nose.material = spec.isRudolph ? rudolphNoseMat : woodDarkMat;
     nose.parent = dRoot;
 
-    // 4 galloping legs
     const legs: Mesh[] = [];
     for (const lx of [-0.24, 0.24]) {
       for (const lz of [-0.55, 0.55]) {
@@ -360,7 +405,6 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
       }
     }
 
-    // Glowing Reins connecting deer back to sleigh prow
     const reinLen = Vector3.Distance(spec.pos, new Vector3(0, 1.0, 2.0));
     const rein = MeshBuilder.CreateCylinder(`${spec.name}_rein`, { diameter: 0.055, height: reinLen, tessellation: 6 }, scene);
     rein.position = Vector3.Lerp(spec.pos, new Vector3(0, 1.0, 2.0), 0.5);
@@ -372,7 +416,7 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
     deerTeam.push({ root: dRoot, legs, phaseOffset: spec.phase });
   }
 
-  // --- SNOW SHIELD PULSE SPHERE ---
+  // --- SNOW SHIELD SPHERE ---
   const shieldMat = makeMat(scene, 'snowShieldMat', [0.35, 0.88, 1.0], [0.25, 0.85, 1.0], 0.28);
   const shieldSphere = MeshBuilder.CreateSphere('snowShieldSphere', { diameter: 6.4, segments: 14 }, scene);
   shieldSphere.position.set(0, 1.2, 1.2);
@@ -390,6 +434,7 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
     glowMat.diffuseColor.set(skin.glowRgb[0], skin.glowRgb[1], skin.glowRgb[2]);
     glowMat.emissiveColor.set(skin.glowRgb[0], skin.glowRgb[1], skin.glowRgb[2]);
     flameMat.emissiveColor.set(skin.glowRgb[0], skin.glowRgb[1], skin.glowRgb[2]);
+    trailSystem.color1 = new Color4(skin.glowRgb[0], skin.glowRgb[1], skin.glowRgb[2], 0.95);
 
     parolGroup.setEnabled(Boolean(skin.hasParolCrest));
     auroraGearGroup.setEnabled(Boolean(skin.hasAuroraGears));
@@ -417,6 +462,13 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
     throwAnimTimer = 0.28;
   };
 
+  const triggerFrostNovaWave = (): void => {
+    frostNovaTimer = 0.48;
+    frostNovaRing.isVisible = true;
+    frostNovaRing.scaling.setAll(1);
+    novaMat.alpha = 0.95;
+  };
+
   const updateAnimation = (
     dt: number,
     time: number,
@@ -429,15 +481,27 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
       invulnFlash: boolean;
     }
   ): void => {
-    // Smooth sleigh bobbing + banking
     bodyTilt.position.y = Math.sin(time * 3.4) * 0.16;
     bodyTilt.rotation.z = params.bankAngle;
     bodyTilt.rotation.x = params.pitchAngle;
-
-    // Blink sleigh gently during post-hit invulnerability
     bodyTilt.setEnabled(!params.invulnFlash || Math.floor(time * 16) % 2 === 0);
 
-    // Santa throw arm swing
+    // Intensify golden/aurora runner sparkle trail while boosting!
+    trailSystem.emitRate = params.boosting ? 220 : 75;
+    trailSystem.maxSize = params.boosting ? 1.05 : 0.65;
+
+    // Expanding Frost Nova Shockwave animation
+    if (frostNovaTimer > 0) {
+      frostNovaTimer = Math.max(0, frostNovaTimer - dt);
+      const progress = 1 - frostNovaTimer / 0.48;
+      const scale = 1 + progress * 12.5;
+      frostNovaRing.scaling.set(scale, 1 + progress * 2.5, scale);
+      novaMat.alpha = Math.max(0, 0.95 * (1 - progress));
+      if (frostNovaTimer <= 0) {
+        frostNovaRing.isVisible = false;
+      }
+    }
+
     if (throwAnimTimer > 0) {
       throwAnimTimer = Math.max(0, throwAnimTimer - dt);
       const t = 1 - throwAnimTimer / 0.28;
@@ -446,7 +510,6 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
       santaArm.rotation.x = Math.sin(time * 2.5) * 0.12;
     }
 
-    // Reindeer flying gallop
     const gallopRate = params.boosting ? 14 : 9.5;
     for (const deer of deerTeam) {
       const wave = Math.sin(time * gallopRate + deer.phaseOffset);
@@ -459,21 +522,14 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
       deer.legs[3].rotation.x = wave * 0.75;
     }
 
-    // Rudolph nose pulse (faster crimson strobe when Krampus approaches!)
     const nosePulse = params.krampusAlert
       ? 0.55 + Math.abs(Math.sin(time * 14)) * 0.85
       : 0.75 + Math.sin(time * 4) * 0.25;
     rudolphNoseMat.emissiveColor.set(nosePulse * 1.2, 0.1 * nosePulse, 0.14 * nosePulse);
 
-    // Spin Parol crests & Aurora gears
-    for (const sp of parolSpinners) {
-      sp.rotation.z += dt * 1.8;
-    }
-    for (const gear of auroraSpinners) {
-      gear.rotation.x += dt * (params.boosting ? 7.5 : 2.6);
-    }
+    for (const sp of parolSpinners) sp.rotation.z += dt * 1.8;
+    for (const gear of auroraSpinners) gear.rotation.x += dt * (params.boosting ? 7.5 : 2.6);
 
-    // Boost flames
     for (const flame of boostFlames) {
       flame.isVisible = params.boosting;
       if (params.boosting) {
@@ -482,7 +538,6 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
       }
     }
 
-    // Snow Shield sphere pulse
     shieldSphere.isVisible = params.shieldActive;
     if (params.shieldActive) {
       const s = 1 + Math.sin(time * 9) * 0.05;
@@ -492,6 +547,8 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
   };
 
   const dispose = (): void => {
+    trailSystem.dispose();
+    sparkleTex.dispose();
     root.dispose(false, true);
   };
 
@@ -505,6 +562,7 @@ export function buildSleighRig(scene: Scene, initialSkin: SleighDefinition): Sle
     setSkin,
     setInventoryPreview,
     triggerThrowAnim,
+    triggerFrostNovaWave,
     updateAnimation,
     dispose
   };

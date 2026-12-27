@@ -1,5 +1,5 @@
 import type { HudSnapshot } from '../core/EventBus';
-import { GIFTS } from '../data/gifts';
+import { GIFTS, giftMatchesRequest } from '../data/gifts';
 
 export interface HudActions {
   onPause: () => void;
@@ -19,12 +19,18 @@ export class GameHUD {
   private readonly heartsEl: HTMLElement;
   private readonly windEl: HTMLElement;
   private readonly krampusAlertEl: HTMLElement;
+  private readonly lockPillEl: HTMLElement;
   private readonly giftRackEl: HTMLElement;
   private readonly boostFillEl: HTMLElement;
   private readonly shieldFillEl: HTMLElement;
   private readonly shieldLabelEl: HTMLElement;
   private readonly toastFeedEl: HTMLElement;
   private readonly pauseOverlayEl: HTMLElement;
+  private readonly fxBlizzardEl: HTMLElement;
+  private readonly fxKrampusEl: HTMLElement;
+  private readonly fxBoostEl: HTMLElement;
+  private readonly fxComboEl: HTMLElement;
+  private readonly onboardingHintEl: HTMLElement;
 
   constructor(private readonly actions: HudActions) {
     this.element = document.createElement('div');
@@ -32,6 +38,11 @@ export class GameHUD {
     this.element.style.display = 'none';
 
     this.element.innerHTML = `
+      <div class="fx-vignette blizzard" id="fx-blizzard"></div>
+      <div class="fx-vignette krampus" id="fx-krampus"></div>
+      <div class="fx-vignette boost" id="fx-boost"></div>
+      <div class="fx-vignette aurora-combo" id="fx-combo"></div>
+
       <div class="hud-top">
         <div class="hud-cluster">
           <div class="hud-pill glass">
@@ -55,7 +66,9 @@ export class GameHUD {
 
       <div class="toast-feed" id="hud-toasts"></div>
 
-      <div class="controls-hint">
+      <div class="target-lock-pill" id="hud-target-lock"></div>
+
+      <div class="controls-hint" id="hud-controls-hint">
         WASD / Arrows: Fly • Space / Click: Drop Gift • Shift: Boost • E / Right-Click: Snow Shield Pulse
       </div>
 
@@ -63,14 +76,14 @@ export class GameHUD {
         <div class="gift-rack glass" id="hud-gift-rack"></div>
         <div class="ability-bar">
           <div class="ability-pill glass">
-            <div style="display:flex;justify-content:space-between;font-size:0.72rem;font-weight:800;">
-              <span>🔥 BOOST</span><span style="color:#7ce8ff;">SHIFT</span>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:0.74rem;font-weight:800;">
+              <span>🔥 BOOST</span><span class="keycap-badge" style="color:#7ce8ff;">SHIFT</span>
             </div>
             <div class="ability-meter"><div class="ability-meter-fill" id="hud-boost-fill" style="width:100%"></div></div>
           </div>
           <div class="ability-pill glass" id="hud-shield-btn">
-            <div style="display:flex;justify-content:space-between;font-size:0.72rem;font-weight:800;">
-              <span id="hud-shield-label">🛡️ READY</span><span style="color:#ffe28a;">E</span>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:0.74rem;font-weight:800;">
+              <span id="hud-shield-label">🛡️ READY</span><span class="keycap-badge" style="color:#ffe28a;">E</span>
             </div>
             <div class="ability-meter"><div class="ability-meter-fill" id="hud-shield-fill" style="width:100%;background:linear-gradient(90deg,#38c8ff,#ffbe3b);"></div></div>
           </div>
@@ -96,12 +109,18 @@ export class GameHUD {
     this.heartsEl = this.element.querySelector('#hud-hearts')!;
     this.windEl = this.element.querySelector('#hud-wind')!;
     this.krampusAlertEl = this.element.querySelector('#hud-krampus-alert')!;
+    this.lockPillEl = this.element.querySelector('#hud-target-lock')!;
     this.giftRackEl = this.element.querySelector('#hud-gift-rack')!;
     this.boostFillEl = this.element.querySelector('#hud-boost-fill')!;
     this.shieldFillEl = this.element.querySelector('#hud-shield-fill')!;
     this.shieldLabelEl = this.element.querySelector('#hud-shield-label')!;
     this.toastFeedEl = this.element.querySelector('#hud-toasts')!;
     this.pauseOverlayEl = this.element.querySelector('#hud-pause-overlay')!;
+    this.fxBlizzardEl = this.element.querySelector('#fx-blizzard')!;
+    this.fxKrampusEl = this.element.querySelector('#fx-krampus')!;
+    this.fxBoostEl = this.element.querySelector('#fx-boost')!;
+    this.fxComboEl = this.element.querySelector('#fx-combo')!;
+    this.onboardingHintEl = this.element.querySelector('#hud-controls-hint')!;
 
     this.element.querySelector('#hud-pause-btn')?.addEventListener('click', () => this.actions.onPause());
     this.element.querySelector('#hud-shield-btn')?.addEventListener('click', () => this.actions.onTriggerShield());
@@ -115,6 +134,11 @@ export class GameHUD {
     if (!visible) {
       this.setPaused(false);
       this.toastFeedEl.innerHTML = '';
+      this.fxBlizzardEl.classList.remove('active');
+      this.fxKrampusEl.classList.remove('active');
+      this.fxBoostEl.classList.remove('active');
+      this.fxComboEl.classList.remove('active');
+      this.lockPillEl.classList.remove('visible');
     }
   }
 
@@ -163,6 +187,35 @@ export class GameHUD {
       this.windEl.textContent = `💨 ${arrow} ${windAbs.toFixed(0)} ${snap.weatherLabel}`;
     }
 
+    // Atmospheric screen vignettes
+    this.fxBlizzardEl.classList.toggle('active', snap.weatherLabel === 'Blizzard');
+    this.fxKrampusEl.classList.toggle('active', snap.krampusThreatRatio > 0.2);
+    this.fxBoostEl.classList.toggle('active', snap.boostActive);
+    this.fxComboEl.classList.toggle('active', snap.comboMult >= 3.0);
+
+    // Friendly onboarding tip until first delivery in mission
+    this.onboardingHintEl.textContent =
+      snap.deliveries === 0
+        ? '🎯 Steer the glowing Drop Halo onto a chimney beacon, then press SPACE or CLICK to drop!'
+        : 'WASD / Arrows: Fly • Space / Click: Drop Gift • Shift: Boost • E / Right-Click: Snow Shield Pulse';
+
+    // Chimney Lock-On Pill right above the gift rack!
+    if (snap.lockedTargetKind) {
+      const targetDef = GIFTS[snap.lockedTargetKind];
+      const activeGift = snap.inventory[snap.selectedSlot];
+      const isMatch = Boolean(activeGift && giftMatchesRequest(activeGift, snap.lockedTargetKind));
+      this.lockPillEl.className = `target-lock-pill visible ${isMatch ? 'match' : 'mismatch'}`;
+      if (snap.lockedTargetIsParol && isMatch) {
+        this.lockPillEl.textContent = '✦ NOCHE BUENA PAROL 2X — DROP NOW!';
+      } else if (isMatch) {
+        this.lockPillEl.textContent = `🎯 LOCKED: ${targetDef.symbol} ${targetDef.name.toUpperCase()} — DROP NOW!`;
+      } else {
+        this.lockPillEl.textContent = `Needs ${targetDef.symbol} ${targetDef.name} (Fly through a Gift Gate!)`;
+      }
+    } else {
+      this.lockPillEl.className = 'target-lock-pill';
+    }
+
     // Krampus banner
     if (snap.krampusState === 'foreshadow' || snap.krampusState === 'warning' || snap.krampusState === 'chasing') {
       this.krampusAlertEl.classList.add('visible');
@@ -173,7 +226,6 @@ export class GameHUD {
       this.krampusAlertEl.classList.remove('visible');
     }
 
-    // Abilities
     this.boostFillEl.style.width = `${Math.round(snap.boostCharge * 100)}%`;
     const shieldReadyRatio = 1 - snap.shieldCooldownRatio;
     this.shieldFillEl.style.width = `${Math.round(shieldReadyRatio * 100)}%`;
@@ -183,7 +235,6 @@ export class GameHUD {
         ? '🛡️ READY'
         : '🛡️ CHARGING';
 
-    // Gift Rack slots (Color + Shape Symbol + Label for accessibility!)
     if (snap.inventory.length === 0) {
       this.giftRackEl.innerHTML = `<div style="padding:6px 12px;font-size:0.8rem;color:#ff99a4;font-weight:700;">Empty! Fly through a Gift Gate!</div>`;
     } else {

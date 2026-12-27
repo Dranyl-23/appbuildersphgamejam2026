@@ -133,6 +133,7 @@ export class RunManager {
     if (!this.active) return;
     if (!this.flight.tryActivateShield(this.mods)) return;
 
+    this.sleighRig.triggerFrostNovaWave();
     this.sound.playShieldPulse();
     const pulseRadius = 26 * this.mods.shieldRadiusMult;
 

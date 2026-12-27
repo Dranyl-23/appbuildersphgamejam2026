@@ -149,8 +149,13 @@ export class DeliverySystem {
         bestDist = dist;
         bestHouse = h;
       }
+      // Restore base beacon opacity on unlocked houses
+      h.beaconMat.alpha = h.isParolBonus ? 0.44 : 0.3;
     }
     this.lockedHouse = bestHouse;
+    if (bestHouse) {
+      bestHouse.beaconMat.alpha = 0.78;
+    }
 
     // Position Halo at landing spot (or snap lightly toward locked chimney for juicy clarity)
     const haloPos = bestHouse ? Vector3.Lerp(sim.landingPoint, bestHouse.chimneyWorldPos, 0.35) : sim.landingPoint;

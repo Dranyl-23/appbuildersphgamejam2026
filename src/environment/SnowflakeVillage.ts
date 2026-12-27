@@ -27,6 +27,8 @@ export interface VillageHouseTarget {
   badgeMat: StandardMaterial;
   parolStar: TransformNode;
   windowMat: StandardMaterial;
+  smokePuffs: Mesh[];
+  smokePhases: number[];
 }
 
 const LANE_X = [-19, -8.5, 0, 8.5, 19];
@@ -53,10 +55,9 @@ function createWindowTexture(scene: Scene): DynamicTexture {
   const ctx = tex.getContext();
   ctx.fillStyle = '#3b241c';
   ctx.fillRect(0, 0, 128, 128);
-  // Warm golden lit window panes (Snowflake Village night glow!)
   const drawPane = (x: number, y: number, w: number, h: number) => {
     const g = ctx.createLinearGradient(x, y, x, y + h);
-    g.addColorStop(0, '#ffe899');
+    g.addColorStop(0, '#fff0ad');
     g.addColorStop(1, '#ffaa2b');
     ctx.fillStyle = g;
     ctx.fillRect(x, y, w, h);
@@ -73,12 +74,12 @@ function createWindowTexture(scene: Scene): DynamicTexture {
   drawPane(16, 22, 36, 40);
   drawPane(76, 22, 36, 40);
   drawPane(46, 76, 36, 42);
-  // Festive string lights across eaves
+  // Warm Christmas string lights across eaves
   const bulbColors = ['#ffbe3b', '#ff4757', '#38f2d4', '#ffd97d'];
   for (let i = 0; i < 8; i++) {
     ctx.fillStyle = bulbColors[i % bulbColors.length];
     ctx.beginPath();
-    ctx.arc(8 + i * 16, 10, 4, 0, Math.PI * 2);
+    ctx.arc(8 + i * 16, 10, 4.5, 0, Math.PI * 2);
     ctx.fill();
   }
   tex.update();
@@ -87,8 +88,9 @@ function createWindowTexture(scene: Scene): DynamicTexture {
 
 /**
  * Endless recyclable 3D Snowflake Village corridor with Aurora Borealis sky,
- * glowing cottages, color+shape chimney beacons, Golden Parol bonus houses,
- * ThinInstanced snow-dusted pines, and weather/snowfall dynamics.
+ * glowing cottages, wind-drifting chimney smoke, color+shape chimney beacons,
+ * Golden Parol bonus houses, giant illuminated Village Christmas Trees,
+ * glowing street lamps, ThinInstanced snow pines, and dynamic snowfall.
  */
 export class SnowflakeVillage {
   private readonly root: TransformNode;
@@ -98,12 +100,16 @@ export class SnowflakeVillage {
   private readonly auroraRibbons: Mesh[] = [];
   private readonly houses: VillageHouseTarget[] = [];
   private readonly pineBlocks: TransformNode[] = [];
+  private readonly plazaTrees: { root: TransformNode; star: Mesh }[] = [];
+  private readonly streetLamps: TransformNode[] = [];
+  private readonly smokeMat: StandardMaterial;
   private readonly snowSystem: ParticleSystem;
   private readonly snowEmitter: Mesh;
   private readonly snowTex: DynamicTexture;
   private nextHouseZ = 48;
   private houseIdSeq = 1;
   private parolChance = 0.16;
+  private currentWindX = 0;
 
   private targetFogColor = new Color3(0.04, 0.08, 0.2);
   private targetFogDensity = 0.0046;
@@ -112,11 +118,17 @@ export class SnowflakeVillage {
     this.root = new TransformNode('villageRoot', scene);
     this.snowTex = createSnowflakeTexture(scene);
 
-    // Base night-sky fog
     scene.clearColor = new Color4(0.03, 0.06, 0.16, 1);
     scene.fogMode = 2; // FOGMODE_EXP2
     scene.fogColor = this.targetFogColor.clone();
     scene.fogDensity = this.targetFogDensity;
+
+    // Shared translucent chimney smoke material
+    this.smokeMat = new StandardMaterial('chimneySmokeMat', scene);
+    this.smokeMat.diffuseColor = new Color3(0.86, 0.9, 0.98);
+    this.smokeMat.emissiveColor = new Color3(0.28, 0.34, 0.46);
+    this.smokeMat.alpha = 0.36;
+    this.smokeMat.disableLighting = true;
 
     // Endless snow valley floor
     const snowMat = new StandardMaterial('snowGroundMat', scene);
@@ -132,7 +144,7 @@ export class SnowflakeVillage {
     // Glistening frozen river winding slightly off-center
     const iceMat = new StandardMaterial('frozenRiverMat', scene);
     iceMat.diffuseColor = new Color3(0.22, 0.56, 0.84);
-    iceMat.emissiveColor = new Color3(0.08, 0.24, 0.42);
+    iceMat.emissiveColor = new Color3(0.09, 0.28, 0.48);
     iceMat.specularColor = new Color3(0.7, 0.9, 1.0);
     this.river = MeshBuilder.CreateGround('frozenRiver', { width: 7.5, height: 620, subdivisions: 1 }, scene);
     this.river.position.set(13.5, 0.06, 0);
@@ -144,11 +156,14 @@ export class SnowflakeVillage {
     this.horizonGroup.parent = this.root;
     this.buildSkyAndMountains();
 
-    // Recyclable Cottages with Chimneys & Gift Beacons
+    // Recyclable Cottages with Chimneys, Smoke & Gift Beacons
     const windowTex = createWindowTexture(scene);
     for (let i = 0; i < HOUSE_COUNT; i++) {
       this.houses.push(this.createHouse(windowTex));
     }
+
+    // Grand Illuminated Village Christmas Trees & Warm Street Lamps (Snowflake Village glow!)
+    this.buildVillageLandmarks();
 
     // Recyclable ThinInstanced Snow Pine Forest flanks
     this.buildPineFlanks();
@@ -179,7 +194,6 @@ export class SnowflakeVillage {
   }
 
   private buildSkyAndMountains(): void {
-    // Radiant Winter Moon
     const moonMat = new StandardMaterial('moonMat', this.scene);
     moonMat.emissiveColor = new Color3(0.96, 0.94, 0.84);
     moonMat.disableLighting = true;
@@ -188,7 +202,6 @@ export class SnowflakeVillage {
     moon.material = moonMat;
     moon.parent = this.horizonGroup;
 
-    // Starfield via ThinInstances
     const starMat = new StandardMaterial('starFieldMat', this.scene);
     starMat.emissiveColor = new Color3(0.92, 0.96, 1.0);
     starMat.disableLighting = true;
@@ -208,7 +221,6 @@ export class SnowflakeVillage {
     }
     starProto.thinInstanceSetBuffer('matrix', starMatrices, 16, true);
 
-    // Undulating Aurora Borealis Sky Curtains!
     const auroraColors: [number, number, number][] = [
       [0.14, 0.95, 0.78],
       [0.24, 0.68, 1.0],
@@ -218,7 +230,7 @@ export class SnowflakeVillage {
       const mat = new StandardMaterial(`auroraMat_${idx}`, this.scene);
       mat.emissiveColor = new Color3(rgb[0], rgb[1], rgb[2]);
       mat.diffuseColor = Color3.Black();
-      mat.alpha = 0.34 - idx * 0.05;
+      mat.alpha = 0.36 - idx * 0.05;
       mat.backFaceCulling = false;
       mat.disableLighting = true;
 
@@ -238,7 +250,6 @@ export class SnowflakeVillage {
       this.auroraRibbons.push(ribbon);
     });
 
-    // Distant Snow Mountains along horizon flanks
     const mtnMat = new StandardMaterial('mtnMat', this.scene);
     mtnMat.diffuseColor = new Color3(0.22, 0.32, 0.52);
     mtnMat.emissiveColor = new Color3(0.08, 0.14, 0.28);
@@ -263,6 +274,114 @@ export class SnowflakeVillage {
     });
   }
 
+  private buildVillageLandmarks(): void {
+    const trunkMat = new StandardMaterial('plazaTrunkMat', this.scene);
+    trunkMat.diffuseColor = new Color3(0.32, 0.2, 0.14);
+
+    const foliageMat = new StandardMaterial('plazaTreeMat', this.scene);
+    foliageMat.diffuseColor = new Color3(0.1, 0.42, 0.28);
+    foliageMat.emissiveColor = new Color3(0.03, 0.14, 0.09);
+
+    const starMat = new StandardMaterial('plazaStarMat', this.scene);
+    starMat.emissiveColor = new Color3(1.0, 0.86, 0.24);
+    starMat.disableLighting = true;
+
+    const ornamentMats = [
+      [1.0, 0.82, 0.24],
+      [1.0, 0.25, 0.35],
+      [0.25, 0.94, 0.86]
+    ].map((rgb, i) => {
+      const m = new StandardMaterial(`plazaOrnMat_${i}`, this.scene);
+      m.emissiveColor = new Color3(rgb[0], rgb[1], rgb[2]);
+      m.disableLighting = true;
+      return m;
+    });
+
+    // 4 Giant Illuminated Plaza Christmas Trees flanking the valley
+    for (let i = 0; i < 4; i++) {
+      const tRoot = new TransformNode(`plazaTree_${i}`, this.scene);
+      tRoot.parent = this.root;
+      const side = i % 2 === 0 ? -1 : 1;
+      tRoot.position.set(side * 25.5, 0, 55 + i * 95);
+
+      const trunk = MeshBuilder.CreateCylinder(`pTrunk_${i}`, { diameter: 1.4, height: 3.4, tessellation: 8 }, this.scene);
+      trunk.position.y = 1.7;
+      trunk.material = trunkMat;
+      trunk.parent = tRoot;
+
+      const tiers = [
+        { y: 5.5, h: 6.2, d: 8.4 },
+        { y: 9.6, h: 5.6, d: 6.4 },
+        { y: 13.0, h: 4.8, d: 4.2 }
+      ];
+      tiers.forEach((tier, ti) => {
+        const cone = MeshBuilder.CreateCylinder(
+          `pCone_${i}_${ti}`,
+          { diameterTop: 0.4, diameterBottom: tier.d, height: tier.h, tessellation: 9 },
+          this.scene
+        );
+        cone.position.y = tier.y;
+        cone.material = foliageMat;
+        cone.parent = tRoot;
+
+        // Glowing Christmas baubles around each tier
+        for (let b = 0; b < 6; b++) {
+          const ang = (b / 6) * Math.PI * 2 + ti * 0.6;
+          const r = tier.d * 0.43;
+          const orb = MeshBuilder.CreateSphere(`pOrb_${i}_${ti}_${b}`, { diameter: 0.65, segments: 6 }, this.scene);
+          orb.position.set(Math.cos(ang) * r, tier.y - tier.h * 0.22, Math.sin(ang) * r);
+          orb.material = ornamentMats[(b + ti) % ornamentMats.length];
+          orb.parent = tRoot;
+        }
+      });
+
+      const star = MeshBuilder.CreatePolyhedron(`pTopStar_${i}`, { type: 1, size: 1.25 }, this.scene);
+      star.position.y = 16.2;
+      star.material = starMat;
+      star.parent = tRoot;
+
+      this.plazaTrees.push({ root: tRoot, star });
+    }
+
+    // 14 Warm Glowing Victorian Street Lamps lining Snowflake Village!
+    const poleMat = new StandardMaterial('lampPoleMat', this.scene);
+    poleMat.diffuseColor = new Color3(0.16, 0.18, 0.24);
+
+    const bulbMat = new StandardMaterial('lampBulbMat', this.scene);
+    bulbMat.emissiveColor = new Color3(1.0, 0.82, 0.36);
+    bulbMat.disableLighting = true;
+
+    const glowPoolMat = new StandardMaterial('lampGlowPoolMat', this.scene);
+    glowPoolMat.emissiveColor = new Color3(1.0, 0.78, 0.32);
+    glowPoolMat.alpha = 0.24;
+    glowPoolMat.disableLighting = true;
+
+    for (let i = 0; i < 14; i++) {
+      const lRoot = new TransformNode(`streetLamp_${i}`, this.scene);
+      lRoot.parent = this.root;
+      const side = i % 2 === 0 ? -1 : 1;
+      lRoot.position.set(side * 14.5, 0, 22 + i * 30);
+
+      const pole = MeshBuilder.CreateCylinder(`lPole_${i}`, { diameter: 0.26, height: 6.2, tessellation: 6 }, this.scene);
+      pole.position.y = 3.1;
+      pole.material = poleMat;
+      pole.parent = lRoot;
+
+      const globe = MeshBuilder.CreateSphere(`lGlobe_${i}`, { diameter: 0.95, segments: 8 }, this.scene);
+      globe.position.y = 6.4;
+      globe.material = bulbMat;
+      globe.parent = lRoot;
+
+      const pool = MeshBuilder.CreateDisc(`lPool_${i}`, { radius: 2.8, tessellation: 14 }, this.scene);
+      pool.rotation.x = Math.PI / 2;
+      pool.position.y = 0.09;
+      pool.material = glowPoolMat;
+      pool.parent = lRoot;
+
+      this.streetLamps.push(lRoot);
+    }
+  }
+
   private createHouse(windowTex: DynamicTexture): VillageHouseTarget {
     const id = this.houseIdSeq++;
     const hRoot = new TransformNode(`house_${id}`, this.scene);
@@ -271,23 +390,21 @@ export class SnowflakeVillage {
     const wallMat = new StandardMaterial(`houseWallMat_${id}`, this.scene);
     wallMat.diffuseTexture = windowTex;
     wallMat.emissiveTexture = windowTex;
-    wallMat.emissiveColor = new Color3(0.72, 0.58, 0.34);
+    wallMat.emissiveColor = new Color3(0.75, 0.6, 0.36);
 
     const roofSnowMat = new StandardMaterial(`houseRoofMat_${id}`, this.scene);
     roofSnowMat.diffuseColor = new Color3(0.92, 0.96, 1.0);
     roofSnowMat.emissiveColor = new Color3(0.14, 0.2, 0.34);
 
     const chimneyMat = new StandardMaterial(`chimneyMat_${id}`, this.scene);
-    chimneyMat.diffuseColor = new Color3(0.52, 0.24, 0.22);
-    chimneyMat.emissiveColor = new Color3(0.12, 0.05, 0.05);
+    chimneyMat.diffuseColor = new Color3(0.54, 0.24, 0.22);
+    chimneyMat.emissiveColor = new Color3(0.14, 0.05, 0.05);
 
-    // Cottage base
     const base = MeshBuilder.CreateBox(`houseBase_${id}`, { width: 7.4, height: 5.2, depth: 6.8 }, this.scene);
     base.position.y = 2.6;
     base.material = wallMat;
     base.parent = hRoot;
 
-    // Pitched snowy roof (4-sided pyramid prism)
     const roof = MeshBuilder.CreateCylinder(
       `houseRoof_${id}`,
       { diameterTop: 0.4, diameterBottom: 11.4, height: 4.4, tessellation: 4 },
@@ -298,19 +415,27 @@ export class SnowflakeVillage {
     roof.material = roofSnowMat;
     roof.parent = hRoot;
 
-    // Brick Chimney on roof
-    const chimney = MeshBuilder.CreateBox(`chimney_${id}`, { width: 1.85, height: 3.1, depth: 1.85 }, sceneOr(this.scene));
+    const chimney = MeshBuilder.CreateBox(`chimney_${id}`, { width: 1.85, height: 3.1, depth: 1.85 }, this.scene);
     chimney.position.set(1.6, 8.2, 0);
     chimney.material = chimneyMat;
     chimney.parent = hRoot;
 
-    // Warm rim around chimney opening
     const rim = MeshBuilder.CreateBox(`chimneyRim_${id}`, { width: 2.25, height: 0.4, depth: 2.25 }, this.scene);
     rim.position.set(1.6, 9.75, 0);
     rim.material = roofSnowMat;
     rim.parent = hRoot;
 
-    // Tall vertical target beacon rising into sky so players spot house requests 100m away!
+    // 3 Cozy Rising Smoke Puffs (drift with real windX to give 3D wind readability!)
+    const smokePuffs: Mesh[] = [];
+    const smokePhases: number[] = [];
+    for (let s = 0; s < 3; s++) {
+      const puff = MeshBuilder.CreateSphere(`smoke_${id}_${s}`, { diameter: 1.05, segments: 6 }, this.scene);
+      puff.material = this.smokeMat;
+      puff.parent = hRoot;
+      smokePuffs.push(puff);
+      smokePhases.push(s / 3);
+    }
+
     const beaconMat = new StandardMaterial(`beaconMat_${id}`, this.scene);
     beaconMat.emissiveColor = new Color3(1, 0.3, 0.3);
     beaconMat.diffuseColor = Color3.Black();
@@ -326,7 +451,6 @@ export class SnowflakeVillage {
     beaconMesh.material = beaconMat;
     beaconMesh.parent = hRoot;
 
-    // Floating rotating 3D Gift Emblem above the chimney
     const badgeMat = new StandardMaterial(`badgeMat_${id}`, this.scene);
     badgeMat.emissiveColor = new Color3(1, 0.35, 0.35);
     const badgeMesh = MeshBuilder.CreateBox(`badge_${id}`, { size: 1.85 }, this.scene);
@@ -334,7 +458,6 @@ export class SnowflakeVillage {
     badgeMesh.material = badgeMat;
     badgeMesh.parent = hRoot;
 
-    // Spinning Filipino Golden Parol Star Lantern (shown on Noche Buena 2x Bonus Houses!)
     const parolStar = new TransformNode(`houseParol_${id}`, this.scene);
     parolStar.position.set(-1.5, 11.2, 3.2);
     parolStar.parent = hRoot;
@@ -368,7 +491,9 @@ export class SnowflakeVillage {
       badgeMesh,
       badgeMat,
       parolStar,
-      windowMat: wallMat
+      windowMat: wallMat,
+      smokePuffs,
+      smokePhases
     };
   }
 
@@ -384,7 +509,6 @@ export class SnowflakeVillage {
     snowCapMat.diffuseColor = new Color3(0.92, 0.96, 1.0);
     snowCapMat.emissiveColor = new Color3(0.15, 0.22, 0.36);
 
-    // 4 recycling forest chunks along Z (each 120m long, using ThinInstances!)
     for (let b = 0; b < 4; b++) {
       const block = new TransformNode(`pineBlock_${b}`, this.scene);
       block.position.z = b * 120 - 40;
@@ -409,7 +533,7 @@ export class SnowflakeVillage {
 
       for (let i = 0; i < treesPerBlock; i++) {
         const side = i % 2 === 0 ? -1 : 1;
-        const x = side * (29 + Math.random() * 34);
+        const x = side * (30 + Math.random() * 34);
         const z = (i / treesPerBlock) * 120 + (Math.random() - 0.5) * 6;
         const sc = 0.85 + Math.random() * 0.75;
 
@@ -431,7 +555,6 @@ export class SnowflakeVillage {
     house.root.rotation.y = x < 0 ? 0.14 : -0.14;
     house.delivered = false;
 
-    // Assign gift request (and occasional Golden Parol Noche Buena bonus house!)
     const isParol = Math.random() < this.parolChance;
     house.isParolBonus = isParol;
     const baseGift = REGULAR_GIFT_KINDS[Math.floor(Math.random() * REGULAR_GIFT_KINDS.length)];
@@ -448,9 +571,8 @@ export class SnowflakeVillage {
     house.badgeMesh.scaling.setAll(isParol ? 1.25 : 1.0);
 
     house.parolStar.setEnabled(isParol);
-    house.windowMat.emissiveColor.set(0.72, 0.58, 0.34);
+    house.windowMat.emissiveColor.set(0.75, 0.6, 0.36);
 
-    // Compute accurate chimney world position
     const cos = Math.cos(house.root.rotation.y);
     const sin = Math.sin(house.root.rotation.y);
     const localX = 1.6;
@@ -479,13 +601,19 @@ export class SnowflakeVillage {
     for (let b = 0; b < this.pineBlocks.length; b++) {
       this.pineBlocks[b].position.z = b * 120 - 40;
     }
+    this.plazaTrees.forEach((pt, idx) => {
+      pt.root.position.z = 55 + idx * 95;
+    });
+    this.streetLamps.forEach((lamp, idx) => {
+      lamp.position.z = 22 + idx * 30;
+    });
   }
 
   markHouseDelivered(house: VillageHouseTarget): void {
     house.delivered = true;
     house.beaconMesh.isVisible = false;
     house.badgeMesh.isVisible = false;
-    house.windowMat.emissiveColor.set(1.0, 0.88, 0.45);
+    house.windowMat.emissiveColor.set(1.0, 0.92, 0.52);
   }
 
   getActiveHouses(): readonly VillageHouseTarget[] {
@@ -493,8 +621,8 @@ export class SnowflakeVillage {
   }
 
   setWeatherVisuals(weather: WeatherMode, windX: number, krampusIntensity: number): void {
+    this.currentWindX = windX;
     if (krampusIntensity > 0.15) {
-      // Shift sky smoothly toward supernatural purple-crimson!
       const k = Math.min(1, krampusIntensity);
       this.targetFogColor.set(0.04 + k * 0.16, 0.08 * (1 - k * 0.7), 0.2 + k * 0.06);
       this.targetFogDensity = 0.0048 + k * 0.0028;
@@ -525,31 +653,42 @@ export class SnowflakeVillage {
   }
 
   update(dt: number, time: number, sleighZ: number, beaconBoostMult: number): void {
-    // Keep ground, river, horizon, snow emitter tracking sleighZ seamlessly
     this.ground.position.z = sleighZ + 120;
     this.river.position.z = sleighZ + 120;
     this.horizonGroup.position.z = sleighZ;
     this.snowEmitter.position.set(0, 0, sleighZ + 12);
 
-    // Smooth atmospheric fog & clearColor transition
     Color3.LerpToRef(this.scene.fogColor, this.targetFogColor, Math.min(1, dt * 2.5), this.scene.fogColor);
     this.scene.fogDensity += (this.targetFogDensity - this.scene.fogDensity) * Math.min(1, dt * 2.5);
     this.scene.clearColor.set(this.scene.fogColor.r * 0.85, this.scene.fogColor.g * 0.85, this.scene.fogColor.b * 0.92, 1);
 
-    // Undulate Aurora Borealis curtains
     this.auroraRibbons.forEach((ribbon, idx) => {
       ribbon.position.y = Math.sin(time * (0.55 + idx * 0.18) + idx) * 3.8;
       ribbon.position.x = Math.cos(time * (0.3 + idx * 0.12)) * 12;
     });
 
-    // Recycle pine forest blocks ahead
     for (const block of this.pineBlocks) {
       if (block.position.z < sleighZ - 140) {
         block.position.z += 4 * 120;
       }
     }
 
-    // Recycle passed cottages & animate floating chimney badges + Parol stars
+    // Recycle Plaza Christmas Trees & spin their golden toppers
+    for (const pt of this.plazaTrees) {
+      if (pt.root.position.z < sleighZ - 42) {
+        pt.root.position.z += 4 * 95;
+      }
+      pt.star.rotation.y += dt * 1.8;
+    }
+
+    // Recycle Victorian Street Lamps
+    for (const lamp of this.streetLamps) {
+      if (lamp.position.z < sleighZ - 26) {
+        lamp.position.z += 14 * 30;
+      }
+    }
+
+    // Recycle passed cottages + animate smoke puffs drifting with live wind!
     for (const house of this.houses) {
       if (house.root.position.z < sleighZ - 34) {
         const lane = Math.floor(Math.random() * LANE_X.length);
@@ -565,6 +704,14 @@ export class SnowflakeVillage {
         if (house.isParolBonus) {
           house.parolStar.rotation.z += dt * 2.4;
         }
+        // Wind-bent cozy chimney smoke!
+        for (let s = 0; s < house.smokePuffs.length; s++) {
+          const p = (house.smokePhases[s] + time * 0.42) % 1;
+          const puff = house.smokePuffs[s];
+          puff.position.set(1.6 + this.currentWindX * 0.32 * p, 10.2 + p * 4.8, Math.sin(time + s) * 0.35);
+          const sc = 0.55 + p * 1.1;
+          puff.scaling.setAll(sc);
+        }
       }
     }
   }
@@ -574,8 +721,4 @@ export class SnowflakeVillage {
     this.snowTex.dispose();
     this.root.dispose(false, true);
   }
-}
-
-function sceneOr(scene: Scene): Scene {
-  return scene;
 }

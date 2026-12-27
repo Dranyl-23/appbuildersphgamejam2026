@@ -118,9 +118,9 @@ export class ChristmasSkillTreeUI {
               <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;">
                 ${
                   isUnlocked
-                    ? `<div class="btn btn-aurora" style="cursor:default;">✓ Ornament Lit &amp; Active</div>`
+                    ? `<div class="btn btn-aurora" style="cursor:default;color:#04201e;font-weight:800;">✓ Ornament Lit &amp; Active</div>`
                     : `<button class="btn btn-gold" data-act="unlock" ${canBuy ? '' : 'disabled'}>
-                        Light Ornament • 🪙 ${selected.costCoins}
+                        Light Ornament • ${selected.costCoins} Coins
                       </button>`
                 }
                 <div style="font-size:0.75rem;color:#9eb3d8;text-align:center;">

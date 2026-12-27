@@ -105,7 +105,11 @@ body,
 }
 
 .btn:disabled {
-  opacity: 0.45;
+  background: rgba(255, 255, 255, 0.08);
+  color: #c5d4ee;
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: none;
+  opacity: 0.78;
   cursor: not-allowed;
 }
 
@@ -132,9 +136,10 @@ body,
 }
 
 .btn-aurora {
-  background: linear-gradient(135deg, #16988e, #2fdcb9);
-  color: #041e1d;
-  border-color: rgba(200, 255, 245, 0.7);
+  background: linear-gradient(135deg, #1ed4bc, #4ef7da);
+  color: #04201e;
+  border-color: rgba(210, 255, 246, 0.85);
+  box-shadow: 0 6px 20px rgba(56, 242, 212, 0.32);
 }
 
 .btn-sm {
@@ -438,8 +443,9 @@ body,
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  border: 2.5px solid rgba(255, 255, 255, 0.25);
+  border: 2.5px solid rgba(255, 255, 255, 0.28);
   background: rgba(10, 18, 42, 0.92);
+  color: #ffe28a;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -688,11 +694,13 @@ body,
 }
 
 .gift-slot {
-  width: 44px;
-  height: 50px;
+  width: 46px;
+  height: 52px;
   border-radius: 10px;
-  border: 2px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.06);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -724,13 +732,23 @@ body,
 }
 
 .ability-pill {
-  min-width: 112px;
+  min-width: 144px;
   padding: 8px 12px;
   border-radius: 12px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+}
+
+.keycap-badge {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
 }
 
 .ability-meter {
@@ -748,15 +766,89 @@ body,
 
 .controls-hint {
   position: absolute;
-  bottom: 78px;
+  bottom: 94px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 0.72rem;
-  color: rgba(215, 232, 255, 0.72);
-  background: rgba(6, 12, 28, 0.55);
-  padding: 4px 12px;
+  font-size: 0.74rem;
+  color: rgba(232, 242, 255, 0.88);
+  background: rgba(6, 12, 28, 0.72);
+  border: 1px solid rgba(124, 232, 255, 0.2);
+  padding: 5px 14px;
   border-radius: 99px;
   white-space: nowrap;
+}
+
+/* ATMOSPHERIC SCREEN-EDGE FX VIGNETTES */
+.fx-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.32s ease;
+  z-index: 1;
+}
+
+.fx-vignette.blizzard {
+  background: radial-gradient(circle at center, transparent 54%, rgba(124, 232, 255, 0.28) 100%);
+  box-shadow: inset 0 0 65px rgba(170, 238, 255, 0.32);
+}
+
+.fx-vignette.krampus {
+  background: radial-gradient(circle at center, transparent 48%, rgba(190, 18, 86, 0.42) 100%);
+  box-shadow: inset 0 0 85px rgba(168, 36, 255, 0.42);
+}
+
+.fx-vignette.boost {
+  background: radial-gradient(circle at center, transparent 58%, rgba(56, 242, 212, 0.26) 100%);
+}
+
+.fx-vignette.aurora-combo {
+  background: radial-gradient(circle at center, transparent 62%, rgba(255, 190, 59, 0.24) 100%);
+}
+
+.fx-vignette.active {
+  opacity: 1;
+}
+
+/* LIVE CHIMNEY LOCK-ON INDICATOR ABOVE GIFT RACK */
+.target-lock-pill {
+  position: absolute;
+  bottom: 126px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 0.84rem;
+  letter-spacing: 0.03em;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  z-index: 15;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+
+.target-lock-pill.visible {
+  display: inline-flex;
+  animation: lockBounce 0.6s infinite alternate;
+}
+
+.target-lock-pill.match {
+  background: linear-gradient(90deg, rgba(240, 168, 26, 0.94), rgba(255, 216, 98, 0.96));
+  color: #1c1103;
+  border: 2px solid #fff7d6;
+}
+
+.target-lock-pill.mismatch {
+  background: rgba(168, 26, 48, 0.92);
+  color: #ffe3e6;
+  border: 1.5px solid #ff7a8a;
+}
+
+@keyframes lockBounce {
+  from { transform: translateX(-50%) scale(1); }
+  to { transform: translateX(-50%) scale(1.05); }
 }
 
 /* MOBILE TOUCH CONTROLS */
