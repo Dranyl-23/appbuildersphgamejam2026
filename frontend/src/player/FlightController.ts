@@ -27,11 +27,13 @@ export class FlightController {
   invulnTimer = 0;
 
   private baseForwardSpeed = 28;
+  private smoothSpeedZ = 28;
   private smoothXVel = 0;
   private smoothYVel = 0;
 
   reset(baseForwardSpeed: number): void {
     this.baseForwardSpeed = baseForwardSpeed;
+    this.smoothSpeedZ = baseForwardSpeed;
     this.position.set(0, GAME_CONFIG.flight.defaultY, 0);
     this.velocity.set(0, 0, baseForwardSpeed);
     this.bankAngle = 0;
@@ -74,26 +76,31 @@ export class FlightController {
     if (this.shieldActiveTimer > 0) this.shieldActiveTimer = Math.max(0, this.shieldActiveTimer - dt);
     if (this.shieldCooldownTimer > 0) this.shieldCooldownTimer = Math.max(0, this.shieldCooldownTimer - dt);
 
-    // Boost fuel management
+    // Boost fuel management with clean hysteresis (prevents 30fps on/off chatter when held near empty!)
     const boostDrainRate = 1 / (GAME_CONFIG.flight.baseBoostDuration * mods.boostDurationMult);
     const boostRegenRate = GAME_CONFIG.flight.baseBoostRechargeRate * mods.boostRechargeMult;
 
-    if (input.boostHeld && this.boostCharge > 0.06) {
+    const minStartCharge = this.boostActive ? 0.005 : 0.16;
+    if (input.boostHeld && this.boostCharge > minStartCharge) {
       this.boostActive = true;
       this.boostCharge = Math.max(0, this.boostCharge - boostDrainRate * dt);
-      if (this.boostCharge <= 0.01) this.boostActive = false;
+      if (this.boostCharge <= 0.005) {
+        this.boostActive = false;
+      }
     } else {
       this.boostActive = false;
       this.boostCharge = Math.min(1, this.boostCharge + boostRegenRate * dt);
     }
 
-    // Forward cruise speed
-    let speedZ = this.baseForwardSpeed * mods.sleigh.stats.speedMult;
+    // Smoothly ramped forward cruise speed (prevents ballistic arc & camera snap when tapping Shift!)
+    let targetSpeedZ = this.baseForwardSpeed * mods.sleigh.stats.speedMult;
     if (this.boostActive) {
-      speedZ *= GAME_CONFIG.flight.boostSpeedMult;
+      targetSpeedZ *= GAME_CONFIG.flight.boostSpeedMult;
     } else if (input.brakeHeld) {
-      speedZ *= GAME_CONFIG.flight.brakeSpeedMult;
+      targetSpeedZ *= GAME_CONFIG.flight.brakeSpeedMult;
     }
+    this.smoothSpeedZ += (targetSpeedZ - this.smoothSpeedZ) * Math.min(1, dt * 7.5);
+    const speedZ = this.smoothSpeedZ;
 
     // Lateral steering + mild crosswind push (reduced by sleigh & skills)
     const windPush = windX * 0.42 * mods.windDeflectMult;

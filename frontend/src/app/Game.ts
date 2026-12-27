@@ -446,6 +446,9 @@ export class Game {
   }
 
   private startMission(id: MissionId): void {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     this.resultsUI.hide();
     this.accountModalUI.close();
     this.leaderboardModalUI.close();
@@ -488,6 +491,7 @@ export class Game {
 
   private bindInputs(): void {
     window.addEventListener('resize', () => this.engine.resize());
+    window.addEventListener('blur', () => this.keysDown.clear());
 
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state.screen === 'PLAYING') {

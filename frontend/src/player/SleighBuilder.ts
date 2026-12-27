@@ -379,17 +379,18 @@ export function buildSleighRig(
     fin.parent = iceCrystalGroup;
   }
 
-  // --- BOOST AFTERBURNER FLAMES ---
-  const flameMat = makeEmissiveStd(scene, 'boostFlameMat', [0.3, 0.96, 1.0], 0.82);
+  // --- BOOST AFTERBURNER FLAMES (Sleek additive thruster plumes that smoothly fade & scale in) ---
+  const flameMat = makeEmissiveStd(scene, 'boostFlameMat', [1.0, 0.86, 0.42], 0.0);
+  flameMat.alphaMode = 1; // ALPHA_ADD for soft magic glow without hard cylinder pop
   const boostFlames: Mesh[] = [];
   for (const side of [-0.75, 0.75]) {
     const flame = MeshBuilder.CreateCylinder(
       `boostFlame_${side}`,
-      { diameterTop: 0.02, diameterBottom: 0.52, height: 2.9, tessellation: 12 },
+      { diameterTop: 0.02, diameterBottom: 0.34, height: 1.9, tessellation: 12 },
       scene
     );
     flame.rotation.x = -Math.PI / 2;
-    flame.position.set(side, 0.36, -3.25);
+    flame.position.set(side, 0.28, -2.85);
     flame.material = flameMat;
     flame.parent = bodyTilt;
     flame.isVisible = false;
@@ -830,6 +831,10 @@ export function buildSleighRig(
   shieldSphere.isVisible = false;
 
   let throwAnimTimer = 0;
+  let boostBlend = 0;
+  let gallopPhase = 0;
+  let flutterPhase = 0;
+  let hatPhase = 0;
 
   const setSkin = (skin: SleighDefinition): void => {
     bodyMat.albedoColor.set(skin.bodyRgb[0], skin.bodyRgb[1], skin.bodyRgb[2]);
@@ -940,21 +945,26 @@ export function buildSleighRig(
       pathArray: buildVertPaths(),
       instance: stardustVertRibbon
     });
-    ribbonMat.alpha = params.boosting ? 0.94 : 0.72;
+    // Smooth continuous boost blend & accumulated animation phases (zero pose-teleport when pressing/releasing Shift!)
+    boostBlend += ((params.boosting ? 1 : 0) - boostBlend) * Math.min(1, dt * 8.5);
+    hatPhase += dt * (8 + boostBlend * 6.5);
+    flutterPhase += dt * (11 + boostBlend * 10);
+    gallopPhase += dt * (8.8 + boostBlend * 4.5);
+
+    ribbonMat.alpha = 0.72 + boostBlend * 0.22;
 
     santaRoot.rotation.z = params.bankAngle * 0.35;
-    hatPom.position.y = 2.24 + Math.sin(time * (params.boosting ? 15 : 8)) * 0.08;
+    hatPom.position.y = 2.24 + Math.sin(hatPhase) * 0.08;
     hatPom.position.x = Math.sin(time * 6) * 0.07;
 
-    const flutterSpeed = params.boosting ? 22 : 11;
     scarfSegments.forEach((seg, i) => {
-      seg.rotation.y = Math.sin(time * flutterSpeed - i * 1.1) * (0.2 + i * 0.14);
-      seg.rotation.x = Math.cos(time * flutterSpeed * 0.8 - i) * 0.16;
+      seg.rotation.y = Math.sin(flutterPhase - i * 1.1) * (0.2 + i * 0.14);
+      seg.rotation.x = Math.cos(flutterPhase * 0.8 - i) * 0.16;
     });
 
     for (const ps of trailSystems) {
-      ps.emitRate = params.boosting ? 320 : 165;
-      ps.maxSize = params.boosting ? 0.34 : 0.22;
+      ps.emitRate = 165 + boostBlend * 145;
+      ps.maxSize = 0.22 + boostBlend * 0.1;
     }
 
     if (frostNovaTimer > 0) {
@@ -974,9 +984,8 @@ export function buildSleighRig(
       santaArm.rotation.x = Math.sin(time * 2.6) * 0.1;
     }
 
-    const gallopRate = params.boosting ? 13.5 : 8.8;
     for (const deer of deerTeam) {
-      const phase = time * gallopRate + deer.phaseOffset;
+      const phase = gallopPhase + deer.phaseOffset;
       const stride = Math.sin(phase);
       const strideCos = Math.cos(phase);
 
@@ -1002,13 +1011,15 @@ export function buildSleighRig(
     if (rudolphLight) rudolphLight.intensity = 1.2 + nosePulse * 0.95;
 
     for (const sp of parolSpinners) sp.rotation.z += dt * 1.9;
-    for (const gear of auroraSpinners) gear.rotation.x += dt * (params.boosting ? 8 : 2.8);
+    for (const gear of auroraSpinners) gear.rotation.x += dt * (2.8 + boostBlend * 5.2);
 
+    flameMat.alpha = boostBlend * 0.58;
+    const showFlames = boostBlend > 0.03;
     for (const flame of boostFlames) {
-      flame.isVisible = params.boosting;
-      if (params.boosting) {
-        const flicker = 0.85 + Math.sin(time * 44) * 0.28;
-        flame.scaling.set(1, flicker, 1);
+      flame.isVisible = showFlames;
+      if (showFlames) {
+        const flicker = (0.88 + Math.sin(time * 36) * 0.16) * boostBlend;
+        flame.scaling.set(0.7 + boostBlend * 0.3, flicker, 0.7 + boostBlend * 0.3);
       }
     }
 
