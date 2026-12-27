@@ -1124,14 +1124,46 @@ input:focus-visible,
 .pine-tree-stage {
   position: relative;
   width: 100%;
-  min-height: 468px;
+  aspect-ratio: 4 / 3;
+  min-height: 440px;
   border-radius: var(--radius-md);
-  background: linear-gradient(180deg, #060d1f 0%, #0a162e 65%, #071022 100%);
+  background: #060d1f;
   border: 1px solid var(--brass-line-strong);
   box-shadow:
-    inset 0 0 46px rgba(0, 0, 0, 0.58),
-    0 12px 30px rgba(0, 0, 0, 0.42);
+    inset 0 0 46px rgba(0, 0, 0, 0.62),
+    0 14px 34px rgba(0, 0, 0, 0.48);
   overflow: hidden;
+}
+
+.tree-backdrop-art {
+  position: absolute;
+  inset: 0;
+  background-image: url('/skill-tree-bg.jpg');
+  background-size: cover;
+  background-position: center center;
+  filter: saturate(1.06) contrast(1.04);
+}
+
+.tree-vignette-scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 48%, transparent 52%, rgba(5, 10, 22, 0.72) 100%);
+  pointer-events: none;
+}
+
+.tree-live-snow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.46;
+  background-image:
+    radial-gradient(2px 2px at 16% 18%, #fff8e6 60%, transparent),
+    radial-gradient(2.2px 2.2px at 42% 62%, #d8ecff 60%, transparent),
+    radial-gradient(1.8px 1.8px at 76% 24%, #fff8e6 60%, transparent),
+    radial-gradient(2px 2px at 84% 72%, #d8ecff 60%, transparent),
+    radial-gradient(1.6px 1.6px at 28% 82%, #8ef5e7 60%, transparent);
+  background-size: 260px 260px;
+  animation: homeSnowDrift 16s linear infinite;
 }
 
 .pine-tree-svg {
@@ -1139,15 +1171,7 @@ input:focus-visible,
   inset: 0;
   width: 100%;
   height: 100%;
-}
-
-.tree-fairy-bulb {
-  animation: fairyTwinkle 2.6s infinite ease-in-out alternate;
-}
-
-@keyframes fairyTwinkle {
-  0% { opacity: 0.35; }
-  100% { opacity: 1; }
+  z-index: 1;
 }
 
 .ornament-anchor {

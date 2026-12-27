@@ -33,7 +33,7 @@ export const SKILL_TREE_NODES: SkillNodeDefinition[] = [
     costCoins: 80,
     requires: [],
     x: 50,
-    y: 84,
+    y: 81,
     summary: 'Rudolph’s glowing nose illuminates chimney drop zones.',
     effectText: '+28% Gold Halo lock radius & brighter chimney beacons'
   },
@@ -45,8 +45,8 @@ export const SKILL_TREE_NODES: SkillNodeDefinition[] = [
     color: '#22d97b',
     costCoins: 140,
     requires: ['rudolph_radar'],
-    x: 27,
-    y: 67,
+    x: 33,
+    y: 70,
     summary: 'Pulls nearby aerial Gift Supply Crates directly into your sled.',
     effectText: '+60% Gift Gate pickup radius & +2 gift slots (8 max)'
   },
@@ -58,8 +58,8 @@ export const SKILL_TREE_NODES: SkillNodeDefinition[] = [
     color: '#ff9f43',
     costCoins: 140,
     requires: ['rudolph_radar'],
-    x: 73,
-    y: 67,
+    x: 67,
+    y: 70,
     summary: 'Supercharges your sleigh boosters with peppermint magic.',
     effectText: '+35% Boost duration & +30% faster recharge'
   },
@@ -84,8 +84,8 @@ export const SKILL_TREE_NODES: SkillNodeDefinition[] = [
     color: '#38f2d4',
     costCoins: 240,
     requires: ['gift_magnet'],
-    x: 32,
-    y: 44,
+    x: 38,
+    y: 47,
     summary: 'Weighted magical ribbons cut clean through freezing crosswinds.',
     effectText: '-40% crosswind deflection on dropped gifts'
   },
@@ -97,8 +97,8 @@ export const SKILL_TREE_NODES: SkillNodeDefinition[] = [
     color: '#ffbe3b',
     costCoins: 240,
     requires: ['afterburner'],
-    x: 68,
-    y: 44,
+    x: 62,
+    y: 47,
     summary: 'Festive Filipino star lanterns bless your night route.',
     effectText: '+60% Golden Parol wildcards & Noche Buena 2x houses'
   },
@@ -124,7 +124,7 @@ export const SKILL_TREE_NODES: SkillNodeDefinition[] = [
     costCoins: 420,
     requires: ['precision_ballistics', 'parol_blessing', 'reinforced_runners'],
     x: 50,
-    y: 16,
+    y: 14,
     summary: 'Crown the tree! Reaching 3x combo ignites an Aurora Aura.',
     effectText: '+25% all delivery score at 3x+ combo & faster Shield recharge'
   }
