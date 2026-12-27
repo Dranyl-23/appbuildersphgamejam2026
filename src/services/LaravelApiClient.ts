@@ -1,4 +1,6 @@
+import type { MissionId } from '../data/missions';
 import type {
+  CommunityStats,
   LeaderboardEntry,
   LeaderboardProvider,
   LeaderboardResult,
@@ -8,9 +10,14 @@ import type { SleighId } from '../data/sleighs';
 
 const LOCAL_BOARD_KEY = 'sdn3d_local_leaderboard_v1';
 
+interface LocalBoardItem extends LeaderboardEntry {
+  mode?: MissionId;
+}
+
 interface LaravelLeaderboardRow {
   id: string | number;
   callsign: string;
+  mode?: MissionId;
   score: number;
   deliveries: number;
   perfects: number;
@@ -26,10 +33,11 @@ export function sanitizeCallsign(input: string): string {
 }
 
 export function computeMaxPlausibleScore(sub: LeaderboardSubmission): number {
-  const deliveryCap = Math.max(1, sub.deliveries) * 500 * 4 * 2.5 + 1500;
+  const deliveryCap = Math.max(1, sub.deliveries) * 6250 + 2500;
   const banishCap = Math.max(0, sub.krampusBanishes) * 2000;
-  const timeCap = Math.max(30, sub.durationSec) * 450;
-  return Math.min(deliveryCap + banishCap, timeCap + banishCap);
+  const campaignBonusCap = sub.mode === 'endless' ? 0 : 3000;
+  const timeCap = Math.max(25, sub.durationSec) * 520 + campaignBonusCap;
+  return Math.min(deliveryCap + banishCap + campaignBonusCap, timeCap + banishCap);
 }
 
 /**
@@ -53,22 +61,26 @@ export class LaravelApiClient implements LeaderboardProvider {
     return this.baseUrl.length > 0;
   }
 
-  private loadLocalEntries(): LeaderboardEntry[] {
+  private loadLocalEntries(mode?: MissionId | 'all'): LeaderboardEntry[] {
     try {
       const raw = window.localStorage.getItem(LOCAL_BOARD_KEY);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? (parsed as LeaderboardEntry[]) : [];
+      if (!Array.isArray(parsed)) return [];
+      const rows = parsed as LocalBoardItem[];
+      if (!mode || mode === 'all') return rows;
+      return rows.filter((r) => !r.mode || r.mode === mode);
     } catch {
       return [];
     }
   }
 
-  private saveLocalEntry(sub: LeaderboardSubmission): void {
-    const entries = this.loadLocalEntries();
-    const entry: LeaderboardEntry = {
+  private saveLocalEntry(sub: LeaderboardSubmission): number {
+    const entries = this.loadLocalEntries('all') as LocalBoardItem[];
+    const entry: LocalBoardItem = {
       id: `local_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       callsign: sanitizeCallsign(sub.callsign),
+      mode: sub.mode,
       score: Math.max(0, Math.floor(sub.score)),
       deliveries: Math.max(0, Math.floor(sub.deliveries)),
       perfects: Math.max(0, Math.floor(sub.perfects)),
@@ -80,17 +92,21 @@ export class LaravelApiClient implements LeaderboardProvider {
     };
     entries.push(entry);
     entries.sort((a, b) => b.score - a.score);
+    const trimmed = entries.slice(0, 40);
     try {
-      window.localStorage.setItem(LOCAL_BOARD_KEY, JSON.stringify(entries.slice(0, 30)));
+      window.localStorage.setItem(LOCAL_BOARD_KEY, JSON.stringify(trimmed));
     } catch {
       // Ignore storage quota errors
     }
+    const modeEntries = trimmed.filter((r) => !r.mode || r.mode === sub.mode);
+    const idx = modeEntries.findIndex((r) => r.id === entry.id);
+    return idx >= 0 ? idx + 1 : 1;
   }
 
-  async fetchTop(limit = 20): Promise<LeaderboardResult> {
+  async fetchTop(limit = 20, mode: MissionId | 'all' = 'endless'): Promise<LeaderboardResult> {
     if (!this.isRemoteConfigured) {
       return {
-        entries: this.loadLocalEntries().slice(0, limit),
+        entries: this.loadLocalEntries(mode).slice(0, limit),
         mode: 'local',
         note: 'Device Board (Set VITE_API_BASE_URL to connect your Laravel PHP Global Leaderboard)'
       };
@@ -98,7 +114,7 @@ export class LaravelApiClient implements LeaderboardProvider {
 
     try {
       const res = await fetch(
-        `${this.baseUrl}/api/v1/leaderboard?mode=endless&limit=${encodeURIComponent(limit)}`,
+        `${this.baseUrl}/api/v1/leaderboard?mode=${encodeURIComponent(mode)}&limit=${encodeURIComponent(limit)}`,
         {
           headers: { Accept: 'application/json' }
         }
@@ -127,31 +143,58 @@ export class LaravelApiClient implements LeaderboardProvider {
       };
     } catch {
       return {
-        entries: this.loadLocalEntries().slice(0, limit),
+        entries: this.loadLocalEntries(mode).slice(0, limit),
         mode: 'local',
         note: 'Offline Fallback — showing local device scores'
       };
     }
   }
 
+  async fetchStats(): Promise<CommunityStats | null> {
+    if (!this.isRemoteConfigured) return null;
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/stats`, {
+        headers: { Accept: 'application/json' }
+      });
+      if (!res.ok) return null;
+      const payload = (await res.json()) as {
+        data?: {
+          total_runs: number;
+          total_deliveries: number;
+          total_krampus_banishes: number;
+          top_endless_score: number;
+        };
+      };
+      if (!payload.data) return null;
+      return {
+        totalRuns: Number(payload.data.total_runs) || 0,
+        totalDeliveries: Number(payload.data.total_deliveries) || 0,
+        totalKrampusBanishes: Number(payload.data.total_krampus_banishes) || 0,
+        topEndlessScore: Number(payload.data.top_endless_score) || 0
+      };
+    } catch {
+      return null;
+    }
+  }
+
   async submitRun(
     submission: LeaderboardSubmission
-  ): Promise<{ accepted: boolean; mode: 'laravel' | 'local'; message?: string }> {
+  ): Promise<{ accepted: boolean; mode: 'laravel' | 'local'; rank?: number; message?: string }> {
     const cleanSub: LeaderboardSubmission = {
       ...submission,
       callsign: sanitizeCallsign(submission.callsign),
       score: Math.max(0, Math.floor(submission.score)),
-      durationSec: Math.max(1, Math.round(submission.durationSec))
+      durationSec: Math.max(5, Math.round(submission.durationSec))
     };
 
-    // Always mirror locally so the player never loses their personal best
-    this.saveLocalEntry(cleanSub);
+    const localRank = this.saveLocalEntry(cleanSub);
 
     if (!this.isRemoteConfigured) {
       return {
         accepted: true,
         mode: 'local',
-        message: 'Saved to local device board'
+        rank: localRank,
+        message: `Saved to local device board (#${localRank})`
       };
     }
 
@@ -180,18 +223,25 @@ export class LaravelApiClient implements LeaderboardProvider {
         return {
           accepted: false,
           mode: 'local',
+          rank: localRank,
           message: err.message ?? `Server rejected submission (HTTP ${res.status}); saved locally.`
         };
       }
+      const okPayload = (await res.json().catch(() => ({}))) as { rank?: number };
+      const rank = typeof okPayload.rank === 'number' ? okPayload.rank : undefined;
       return {
         accepted: true,
         mode: 'laravel',
-        message: 'Score verified & posted to Global Leaderboard!'
+        rank,
+        message: rank
+          ? `Verified! You ranked #${rank} on the Laravel Global Leaderboard!`
+          : 'Score verified & posted to Global Leaderboard!'
       };
     } catch {
       return {
         accepted: true,
         mode: 'local',
+        rank: localRank,
         message: 'Laravel API unreachable — saved locally!'
       };
     }

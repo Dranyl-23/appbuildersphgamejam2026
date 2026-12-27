@@ -1,5 +1,6 @@
 import type { QualityLevel } from '../core/GameState';
 import { computeLevelFromXp, type ProgressionStore } from '../progression/ProgressionStore';
+import type { CommunityStats, LeaderboardProvider } from '../services/types';
 
 export interface MainMenuActions {
   onQuickPlay: () => void;
@@ -14,19 +15,36 @@ export interface MainMenuActions {
 
 export class MainMenuUI {
   readonly element: HTMLDivElement;
+  private communityStats: CommunityStats | null = null;
 
   constructor(
     private readonly progression: ProgressionStore,
+    private readonly leaderboard: LeaderboardProvider,
     private readonly actions: MainMenuActions
   ) {
     this.element = document.createElement('div');
     this.element.className = 'ui-layer';
     this.render();
+    void this.refreshCommunityStats();
+  }
+
+  private async refreshCommunityStats(): Promise<void> {
+    const stats = await this.leaderboard.fetchStats();
+    if (stats && stats.totalRuns > 0) {
+      this.communityStats = stats;
+      const statsEl = this.element.querySelector('#menu-community-stats');
+      if (statsEl) {
+        statsEl.textContent = `Global Live Stats: ${stats.totalDeliveries.toLocaleString()} Gifts Delivered • ${stats.totalKrampusBanishes.toLocaleString()} Krampus Banished`;
+      }
+    }
   }
 
   setVisible(visible: boolean): void {
     this.element.style.display = visible ? 'block' : 'none';
-    if (visible) this.render();
+    if (visible) {
+      this.render();
+      void this.refreshCommunityStats();
+    }
   }
 
   render(): void {
@@ -86,6 +104,11 @@ export class MainMenuUI {
           <div class="menu-footer-badge">
             <strong>App Builders PH Holiday Game Jam 2026</strong><br/>
             100% Free • Catch <strong>✦ Golden Parol</strong> bonus houses for 2x score &amp; fire <strong>🛡️ Snow Shield (E)</strong> to banish Krampus!
+            <div id="menu-community-stats" style="margin-top:5px;color:#38f2d4;font-weight:700;">${
+              this.communityStats && this.communityStats.totalRuns > 0
+                ? `Global Live Stats: ${this.communityStats.totalDeliveries.toLocaleString()} Gifts Delivered • ${this.communityStats.totalKrampusBanishes.toLocaleString()} Krampus Banished`
+                : ''
+            }</div>
           </div>
         </div>
       </div>

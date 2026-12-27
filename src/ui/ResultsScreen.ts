@@ -185,7 +185,8 @@ export class ResultsScreenUI {
     const wrap = this.element.querySelector('#lb-table-wrap');
     const statusEl = this.element.querySelector('#lb-status');
     if (!wrap) return;
-    const result = await this.leaderboard.fetchTop(12);
+    const mode = this.lastSummary?.missionId ?? 'endless';
+    const result = await this.leaderboard.fetchTop(12, mode);
     if (statusEl && !statusEl.textContent) {
       statusEl.textContent = result.note ?? '';
     }

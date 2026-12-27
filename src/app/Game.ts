@@ -124,7 +124,7 @@ export class Game {
     );
 
     // UI Screens
-    this.mainMenuUI = new MainMenuUI(this.progression, {
+    this.mainMenuUI = new MainMenuUI(this.progression, this.leaderboard, {
       onQuickPlay: () => {
         this.sound.unlock();
         this.sound.playUiClick();

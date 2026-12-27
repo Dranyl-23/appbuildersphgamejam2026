@@ -56,10 +56,20 @@ export interface LeaderboardResult {
   note?: string;
 }
 
+export interface CommunityStats {
+  totalRuns: number;
+  totalDeliveries: number;
+  totalKrampusBanishes: number;
+  topEndlessScore: number;
+}
+
 export interface LeaderboardProvider {
   readonly isRemoteConfigured: boolean;
-  fetchTop(limit?: number): Promise<LeaderboardResult>;
-  submitRun(submission: LeaderboardSubmission): Promise<{ accepted: boolean; mode: 'laravel' | 'local'; message?: string }>;
+  fetchTop(limit?: number, mode?: MissionId | 'all'): Promise<LeaderboardResult>;
+  fetchStats(): Promise<CommunityStats | null>;
+  submitRun(
+    submission: LeaderboardSubmission
+  ): Promise<{ accepted: boolean; mode: 'laravel' | 'local'; rank?: number; message?: string }>;
 }
 
 export interface ProgressionRepository {
