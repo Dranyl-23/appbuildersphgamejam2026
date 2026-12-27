@@ -31,6 +31,10 @@ export class LeaderboardModalUI {
     this.element.style.zIndex = '48';
   }
 
+  get isOpen(): boolean {
+    return this.element.style.display !== 'none';
+  }
+
   open(initialMode: LeaderboardTabMode = 'endless'): void {
     this.activeMode = initialMode;
     this.element.style.display = 'block';

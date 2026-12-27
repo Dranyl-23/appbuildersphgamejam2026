@@ -22,6 +22,7 @@ export interface AuthResponse {
   profile?: CloudProfilePayload;
   claimedBounties?: string[];
   message?: string;
+  fieldErrors?: Record<string, string>;
 }
 
 /**
@@ -109,9 +110,15 @@ export class CloudAuthService {
         profile?: CloudProfilePayload;
         claimed_bounties?: string[];
         message?: string;
+        errors?: Record<string, string[]>;
       };
       if (!res.ok || !json.token || !json.profile) {
-        return { ok: false, message: json.message ?? `Registration failed (HTTP ${res.status})` };
+        const fieldErrors = extractFieldErrors(json.errors);
+        return {
+          ok: false,
+          message: json.message ?? `Registration failed (HTTP ${res.status})`,
+          fieldErrors
+        };
       }
       this.setToken(json.token);
       return {
@@ -121,7 +128,7 @@ export class CloudAuthService {
         message: 'Cloud account created & guest progress migrated!'
       };
     } catch {
-      return { ok: false, message: 'Cannot reach Laravel API right now.' };
+      return { ok: false, message: 'Cannot reach the Laravel API server right now — continuing in Guest Mode.' };
     }
   }
 
@@ -140,9 +147,15 @@ export class CloudAuthService {
         profile?: CloudProfilePayload;
         claimed_bounties?: string[];
         message?: string;
+        errors?: Record<string, string[]>;
       };
       if (!res.ok || !json.token || !json.profile) {
-        return { ok: false, message: json.message ?? 'Invalid email or password.' };
+        const fieldErrors = extractFieldErrors(json.errors);
+        return {
+          ok: false,
+          message: json.message ?? 'Invalid email or password.',
+          fieldErrors
+        };
       }
       this.setToken(json.token);
       return {
@@ -152,7 +165,7 @@ export class CloudAuthService {
         message: 'Signed in & cloud save loaded!'
       };
     } catch {
-      return { ok: false, message: 'Cannot reach Laravel API right now.' };
+      return { ok: false, message: 'Cannot reach the Laravel API server right now — continuing in Guest Mode.' };
     }
   }
 
@@ -289,4 +302,15 @@ export class CloudAuthService {
       return null;
     }
   }
+}
+
+function extractFieldErrors(errors?: Record<string, string[]>): Record<string, string> | undefined {
+  if (!errors || typeof errors !== 'object') return undefined;
+  const out: Record<string, string> = {};
+  for (const [key, msgs] of Object.entries(errors)) {
+    if (Array.isArray(msgs) && msgs.length > 0 && typeof msgs[0] === 'string') {
+      out[key] = msgs[0];
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }

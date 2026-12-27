@@ -81,12 +81,12 @@ export class MainMenuUI {
           <span class="stat-chip coins" title="Workshop Coins">${icon('coin', 15)} ${p.coins}</span>
           <span class="stat-chip stars" title="Campaign Stars">${icon('star', 14)} ${totalStars}/9</span>
           <button
-            class="util-btn ${this.auth.isAuthenticated ? 'active' : ''}"
+            class="util-btn ${this.auth.isAuthenticated ? 'active' : 'brass-pill'}"
             data-act="account"
-            aria-label="${this.auth.isAuthenticated ? 'Cloud Save Synced' : 'Open Cloud Save'}"
+            aria-label="${this.auth.isAuthenticated ? 'Account Synced' : 'Sign In or Register Account'}"
           >
-            ${icon(this.auth.isAuthenticated ? 'cloudCheck' : 'cloud', 15)}
-            <span>${this.auth.isAuthenticated ? 'Synced' : 'Cloud Save'}</span>
+            ${icon(this.auth.isAuthenticated ? 'cloudCheck' : 'user', 15)}
+            <span>${this.auth.isAuthenticated ? 'Synced' : 'Sign In / Register'}</span>
           </button>
         </div>
 

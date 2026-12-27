@@ -45,7 +45,11 @@ export type IconName =
   | 'ribbon'
   | 'chevronRight'
   | 'sync'
-  | 'key';
+  | 'key'
+  | 'eye'
+  | 'eyeOff'
+  | 'user'
+  | 'logout';
 
 const PATHS: Record<IconName, string> = {
   sleigh:
@@ -111,7 +115,11 @@ const PATHS: Record<IconName, string> = {
     '<path d="M12 12 7 7a3.2 3.2 0 1 1 5-4 3.2 3.2 0 1 1 5 4l-5 5Z"/><path d="m12 12-5 8.5 3.2-1.2 1.8 2.2M12 12l5 8.5-3.2-1.2-1.8 2.2"/>',
   chevronRight: '<path d="m9 6 6 6-6 6"/>',
   sync: '<path d="M20 11a8 8 0 0 0-14.4-4.6L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14.4 4.6L20 15.5"/><path d="M20 20v-4.5h-4.5"/>',
-  key: '<circle cx="8.2" cy="15.2" r="4.2"/><path d="m11.2 12.2 8.3-8.3M16.5 6.9l2.5 2.5M14 9.4l2 2"/>'
+  key: '<circle cx="8.2" cy="15.2" r="4.2"/><path d="m11.2 12.2 8.3-8.3M16.5 6.9l2.5 2.5M14 9.4l2 2"/>',
+  eye: '<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 6.2A9.8 9.8 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17.2 17.2 0 0 1-3.2 4.1"/><path d="M6.7 6.8C4 8.7 2.5 12 2.5 12s3.5 6.5 9.5 6.5c1.5 0 2.9-.3 4.1-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>',
+  logout: '<path d="M9 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>'
 };
 
 export function icon(name: IconName, size = 18, extraClass = ''): string {

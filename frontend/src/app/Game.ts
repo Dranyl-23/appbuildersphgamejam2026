@@ -496,9 +496,21 @@ export class Game {
     });
 
     window.addEventListener('keydown', (e) => {
+      const code = e.code;
+      if (code === 'Escape') {
+        if (this.accountModalUI.isOpen) {
+          e.preventDefault();
+          this.accountModalUI.close();
+          return;
+        }
+        if (this.leaderboardModalUI.isOpen) {
+          e.preventDefault();
+          this.leaderboardModalUI.close();
+          return;
+        }
+      }
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       this.sound.unlock();
-      const code = e.code;
 
       if (code === 'Escape' && (this.state.screen === 'PLAYING' || this.state.screen === 'PAUSED')) {
         e.preventDefault();
