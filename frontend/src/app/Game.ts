@@ -39,6 +39,7 @@ import { LeaderboardModalUI } from '../ui/LeaderboardModal';
 import { MainMenuUI } from '../ui/MainMenu';
 import { MobileControlsUI } from '../ui/MobileControls';
 import { ResultsScreenUI } from '../ui/ResultsScreen';
+import { SettingsModalUI } from '../ui/SettingsModal';
 import { WorkshopUI } from '../ui/WorkshopUI';
 
 export class Game {
@@ -75,6 +76,7 @@ export class Game {
   private readonly resultsUI: ResultsScreenUI;
   private readonly accountModalUI: AccountModalUI;
   private readonly leaderboardModalUI: LeaderboardModalUI;
+  private readonly settingsModalUI: SettingsModalUI;
 
   private readonly keysDown = new Set<string>();
   private totalTime = 0;
@@ -91,6 +93,8 @@ export class Game {
     this.leaderboard = new LaravelApiClient();
     this.cloudAuth = new CloudAuthService();
     this.sound.setMuted(this.progression.profile.muted);
+    this.sound.setMusicVolume(this.progression.profile.musicVolume);
+    this.sound.setSfxVolume(this.progression.profile.sfxVolume);
 
     this.engine = new Engine(canvas, true, {
       preserveDrawingBuffer: false,
@@ -193,6 +197,48 @@ export class Game {
       this.startMission(mode);
     });
 
+    this.settingsModalUI = new SettingsModalUI(this.progression, {
+      onMutedChange: (muted) => {
+        this.sound.unlock();
+        this.sound.setMuted(muted);
+        this.mainMenuUI.render();
+      },
+      onMusicVolumeChange: (vol) => {
+        this.sound.unlock();
+        this.sound.setMusicVolume(vol);
+      },
+      onSfxVolumeChange: (vol, preview) => {
+        this.sound.unlock();
+        this.sound.setSfxVolume(vol);
+        if (preview) this.sound.playUiClick();
+      },
+      onQualityChange: (quality) => {
+        this.sound.unlock();
+        this.sound.playUiClick();
+        this.applyQuality(quality);
+      },
+      onReducedShakeChange: (reduced) => {
+        this.sound.unlock();
+        this.sound.playUiClick();
+        this.camera.setReducedShake(reduced);
+      },
+      onShowControlsHintChange: (show) => {
+        this.sound.unlock();
+        this.sound.playUiClick();
+        this.hudUI.setShowControlsHint(show);
+      },
+      onCallsignSaved: () => {
+        this.sound.playUiClick();
+        this.mainMenuUI.render();
+      },
+      onResetLocalProgress: () => {
+        this.sound.playUiClick();
+        this.sleighRig.setSkin(getSleighById(this.progression.profile.equippedSleigh));
+        this.mainMenuUI.render();
+        if (this.state.screen === 'CAMPAIGN_MAP') this.campaignUI.render();
+      }
+    });
+
     this.mainMenuUI = new MainMenuUI(this.progression, this.leaderboard, this.cloudAuth, {
       onQuickPlay: () => {
         this.sound.unlock();
@@ -239,26 +285,15 @@ export class Game {
         this.sound.playUiClick();
         this.accountModalUI.open();
       },
+      onOpenSettings: () => {
+        this.sound.unlock();
+        this.sound.playUiClick();
+        this.settingsModalUI.open();
+      },
       onToggleMute: () => {
         this.sound.unlock();
         const muted = this.sound.toggleMute();
         this.progression.setMuted(muted);
-      },
-      onCycleQuality: () => {
-        this.sound.unlock();
-        this.sound.playUiClick();
-        const order: QualityLevel[] = ['low', 'medium', 'high'];
-        const cur = order.indexOf(this.progression.profile.quality);
-        const next = order[(cur + 1) % order.length];
-        this.progression.setQuality(next);
-        this.applyQuality(next);
-      },
-      onToggleReducedShake: () => {
-        this.sound.unlock();
-        this.sound.playUiClick();
-        const next = !this.progression.profile.reducedShake;
-        this.progression.setReducedShake(next);
-        this.camera.setReducedShake(next);
       }
     });
 
@@ -318,6 +353,10 @@ export class Game {
     this.hudUI = new GameHUD({
       onPause: () => this.togglePause(),
       onResume: () => this.togglePause(),
+      onOpenSettings: () => {
+        this.sound.playUiClick();
+        this.settingsModalUI.open();
+      },
       onRestart: () => {
         this.sound.playUiClick();
         this.startMission(this.runManager.currentMissionId);
@@ -364,8 +403,10 @@ export class Game {
       this.mobileUI.element,
       this.resultsUI.element,
       this.accountModalUI.element,
-      this.leaderboardModalUI.element
+      this.leaderboardModalUI.element,
+      this.settingsModalUI.element
     );
+    this.hudUI.setShowControlsHint(this.progression.profile.showControlsHint);
 
     this.events.on('hud:update', (snap) => {
       this.hudUI.update(snap);
@@ -452,6 +493,7 @@ export class Game {
     this.resultsUI.hide();
     this.accountModalUI.close();
     this.leaderboardModalUI.close();
+    this.settingsModalUI.close();
     this.state.transition('PLAYING');
     this.runManager.startRun(id);
     this.sleighRig.resetTrail(this.flight.position);
@@ -502,6 +544,11 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       const code = e.code;
       if (code === 'Escape') {
+        if (this.settingsModalUI.isOpen) {
+          e.preventDefault();
+          this.settingsModalUI.close();
+          return;
+        }
         if (this.accountModalUI.isOpen) {
           e.preventDefault();
           this.accountModalUI.close();
@@ -599,9 +646,12 @@ export class Game {
     if (Math.abs(this.mobileUI.state.steerX) > 0.05) steerX = this.mobileUI.state.steerX;
     if (Math.abs(this.mobileUI.state.steerY) > 0.05) steerY = this.mobileUI.state.steerY;
 
+    const sens = this.progression.profile.steerSensitivity;
+    const inv = this.progression.profile.invertY ? -1 : 1;
+
     return {
-      steerX: Math.max(-1, Math.min(1, steerX)),
-      steerY: Math.max(-1, Math.min(1, steerY)),
+      steerX: Math.max(-1, Math.min(1, steerX * sens)),
+      steerY: Math.max(-1, Math.min(1, steerY * inv * sens)),
       boostHeld: this.keysDown.has('ShiftLeft') || this.keysDown.has('ShiftRight') || this.mobileUI.state.boostHeld,
       brakeHeld: this.keysDown.has('KeyC') || this.keysDown.has('ControlLeft')
     };

@@ -201,6 +201,46 @@ export class ProgressionStore {
     this.commit();
   }
 
+  setMusicVolume(vol: number): void {
+    this.state.musicVolume = Math.max(0, Math.min(100, Math.round(vol)));
+    this.commit();
+  }
+
+  setSfxVolume(vol: number): void {
+    this.state.sfxVolume = Math.max(0, Math.min(100, Math.round(vol)));
+    this.commit();
+  }
+
+  setInvertY(invert: boolean): void {
+    this.state.invertY = invert;
+    this.commit();
+  }
+
+  setSteerSensitivity(sens: number): void {
+    this.state.steerSensitivity = Math.max(0.7, Math.min(1.4, Math.round(sens * 100) / 100));
+    this.commit();
+  }
+
+  setShowControlsHint(show: boolean): void {
+    this.state.showControlsHint = show;
+    this.commit();
+  }
+
+  resetLocalProgress(): void {
+    const keepSettings = {
+      quality: this.state.quality,
+      reducedShake: this.state.reducedShake,
+      muted: this.state.muted,
+      musicVolume: this.state.musicVolume,
+      sfxVolume: this.state.sfxVolume,
+      invertY: this.state.invertY,
+      steerSensitivity: this.state.steerSensitivity,
+      showControlsHint: this.state.showControlsHint
+    };
+    this.state = { ...this.repo.reset(), ...keepSettings };
+    this.commit();
+  }
+
   recordRunResult(params: {
     missionId: MissionId;
     victory: boolean;

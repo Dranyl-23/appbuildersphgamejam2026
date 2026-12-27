@@ -5,6 +5,7 @@ import { icon, panelFiligreeCorners, type IconName } from './icons';
 export interface HudActions {
   onPause: () => void;
   onResume: () => void;
+  onOpenSettings: () => void;
   onRestart: () => void;
   onQuitToMenu: () => void;
   onSelectSlot: (idx: number) => void;
@@ -136,6 +137,7 @@ export class GameHUD {
           </div>
           <div style="display:flex;flex-direction:column;gap:10px;margin-top:4px;">
             <button class="btn btn-crimson" data-pause="resume">${icon('play', 15)} Resume Delivery</button>
+            <button class="btn btn-aurora" data-pause="settings">${icon('settings', 15)} Game Settings</button>
             <button class="btn btn-brass" data-pause="restart">${icon('restart', 15)} Restart Mission</button>
             <button class="btn btn-ghost" data-pause="menu">${icon('home', 15)} Return to Main Menu</button>
           </div>
@@ -170,8 +172,13 @@ export class GameHUD {
     this.element.querySelector('#hud-pause-btn')?.addEventListener('click', () => this.actions.onPause());
     this.shieldCardEl.addEventListener('click', () => this.actions.onTriggerShield());
     this.element.querySelector('[data-pause="resume"]')?.addEventListener('click', () => this.actions.onResume());
+    this.element.querySelector('[data-pause="settings"]')?.addEventListener('click', () => this.actions.onOpenSettings());
     this.element.querySelector('[data-pause="restart"]')?.addEventListener('click', () => this.actions.onRestart());
     this.element.querySelector('[data-pause="menu"]')?.addEventListener('click', () => this.actions.onQuitToMenu());
+  }
+
+  setShowControlsHint(show: boolean): void {
+    this.onboardingHintEl.style.display = show ? '' : 'none';
   }
 
   setVisible(visible: boolean): void {

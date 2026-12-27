@@ -31,6 +31,11 @@ export interface PlayerProfileState {
   quality: QualityLevel;
   reducedShake: boolean;
   muted: boolean;
+  musicVolume: number; // 0..100
+  sfxVolume: number; // 0..100
+  invertY: boolean;
+  steerSensitivity: number; // 0.7..1.4
+  showControlsHint: boolean;
 }
 
 export interface LeaderboardEntry {

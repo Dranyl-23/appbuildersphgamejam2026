@@ -30,7 +30,12 @@ export function createDefaultProfile(): PlayerProfileState {
     dailyProgress: createEmptyDailyProgress(),
     quality: 'medium',
     reducedShake: false,
-    muted: false
+    muted: false,
+    musicVolume: 75,
+    sfxVolume: 85,
+    invertY: false,
+    steerSensitivity: 1.0,
+    showControlsHint: true
   };
 }
 
@@ -103,7 +108,21 @@ export class LocalStorageProgression implements ProgressionRepository {
         dailyProgress,
         quality,
         reducedShake: Boolean(parsed.reducedShake),
-        muted: Boolean(parsed.muted)
+        muted: Boolean(parsed.muted),
+        musicVolume:
+          typeof parsed.musicVolume === 'number' && Number.isFinite(parsed.musicVolume)
+            ? Math.max(0, Math.min(100, Math.round(parsed.musicVolume)))
+            : fallback.musicVolume,
+        sfxVolume:
+          typeof parsed.sfxVolume === 'number' && Number.isFinite(parsed.sfxVolume)
+            ? Math.max(0, Math.min(100, Math.round(parsed.sfxVolume)))
+            : fallback.sfxVolume,
+        invertY: Boolean(parsed.invertY),
+        steerSensitivity:
+          typeof parsed.steerSensitivity === 'number' && Number.isFinite(parsed.steerSensitivity)
+            ? Math.max(0.7, Math.min(1.4, Math.round(parsed.steerSensitivity * 100) / 100))
+            : fallback.steerSensitivity,
+        showControlsHint: parsed.showControlsHint !== undefined ? Boolean(parsed.showControlsHint) : true
       };
     } catch {
       return fallback;

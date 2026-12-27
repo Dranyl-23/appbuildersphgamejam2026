@@ -5,7 +5,11 @@
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
   private muted = false;
+  private musicVolume = 0.75;
+  private sfxVolume = 0.85;
   private musicTimer: number | null = null;
   private musicStep = 0;
   private musicIntensity: 'calm' | 'action' | 'krampus' = 'calm';
@@ -20,8 +24,16 @@ export class SoundEngine {
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.36;
+      this.masterGain.gain.value = this.muted ? 0 : 0.42;
       this.masterGain.connect(this.ctx.destination);
+
+      this.musicGain = this.ctx.createGain();
+      this.musicGain.gain.value = this.musicVolume;
+      this.musicGain.connect(this.masterGain);
+
+      this.sfxGain = this.ctx.createGain();
+      this.sfxGain.gain.value = this.sfxVolume;
+      this.sfxGain.connect(this.masterGain);
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
@@ -32,7 +44,21 @@ export class SoundEngine {
   setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.36, this.ctx.currentTime, 0.04);
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.42, this.ctx.currentTime, 0.04);
+    }
+  }
+
+  setMusicVolume(percent: number): void {
+    this.musicVolume = Math.max(0, Math.min(1, percent / 100));
+    if (this.musicGain && this.ctx) {
+      this.musicGain.gain.setTargetAtTime(this.musicVolume, this.ctx.currentTime, 0.03);
+    }
+  }
+
+  setSfxVolume(percent: number): void {
+    this.sfxVolume = Math.max(0, Math.min(1, percent / 100));
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setTargetAtTime(this.sfxVolume, this.ctx.currentTime, 0.03);
     }
   }
 
@@ -53,7 +79,7 @@ export class SoundEngine {
     const krampusNotes = [146.83, 220.0, 233.08, 293.66, 277.18, 220.0, 174.61, 155.56];
 
     this.musicTimer = window.setInterval(() => {
-      if (this.muted || !this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+      if (this.muted || this.musicVolume <= 0.005 || !this.ctx || !this.musicGain || this.ctx.state !== 'running') return;
       if (document.hidden) return;
       const seq =
         this.musicIntensity === 'krampus'
@@ -70,25 +96,25 @@ export class SoundEngine {
       osc.type = this.musicIntensity === 'krampus' ? 'sawtooth' : 'triangle';
       osc.frequency.setValueAtTime(freq, now);
 
-      const peak = this.musicIntensity === 'calm' ? 0.045 : 0.065;
+      const peak = this.musicIntensity === 'calm' ? 0.05 : 0.072;
       gain.gain.setValueAtTime(0.0001, now);
       gain.gain.exponentialRampToValueAtTime(peak, now + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
 
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.musicGain);
       osc.start(now);
       osc.stop(now + 0.36);
 
       // Gentle sleigh-bell sparkle on every 4th beat
       if (this.musicStep % 4 === 0 && this.musicIntensity !== 'krampus') {
-        this.playBellSparkle(0.03);
+        this.playBellSparkle(0.032);
       }
     }, 260);
   }
 
   private playBellSparkle(volume: number): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    if (!this.ctx || !this.musicGain || this.muted) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -97,13 +123,18 @@ export class SoundEngine {
     gain.gain.setValueAtTime(volume, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.musicGain);
     osc.start(now);
     osc.stop(now + 0.16);
   }
 
+  private sfxDest(): GainNode | null {
+    return this.sfxGain ?? this.masterGain;
+  }
+
   playDropGift(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    const dest = this.sfxDest();
+    if (!this.ctx || !dest || this.muted) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -113,17 +144,18 @@ export class SoundEngine {
     gain.gain.setValueAtTime(0.18, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(dest);
     osc.start(now);
     osc.stop(now + 0.19);
   }
 
   playGiftPickup(isParol: boolean): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    const dest = this.sfxDest();
+    if (!this.ctx || !dest || this.muted) return;
     const notes = isParol ? [587.33, 739.99, 880, 1174.66] : [523.25, 659.25, 783.99];
     const now = this.ctx.currentTime;
     notes.forEach((f, idx) => {
-      if (!this.ctx || !this.masterGain) return;
+      if (!this.ctx) return;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'triangle';
@@ -132,21 +164,22 @@ export class SoundEngine {
       gain.gain.setValueAtTime(0.16, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(dest);
       osc.start(t);
       osc.stop(t + 0.2);
     });
   }
 
   playDeliverySuccess(combo: number, isPerfect: boolean, isParol: boolean): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    const dest = this.sfxDest();
+    if (!this.ctx || !dest || this.muted) return;
     const semitoneShift = Math.min(combo, 10);
     const root = 440 * Math.pow(2, semitoneShift / 12);
     const chord = isParol ? [1, 1.25, 1.5, 2] : isPerfect ? [1, 1.25, 1.5] : [1, 1.25];
     const now = this.ctx.currentTime;
 
     chord.forEach((ratio, idx) => {
-      if (!this.ctx || !this.masterGain) return;
+      if (!this.ctx) return;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = isPerfect || isParol ? 'triangle' : 'sine';
@@ -155,14 +188,15 @@ export class SoundEngine {
       gain.gain.setValueAtTime(0.22, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(dest);
       osc.start(t);
       osc.stop(t + 0.36);
     });
   }
 
   playWrongOrMiss(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    const dest = this.sfxDest();
+    if (!this.ctx || !dest || this.muted) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -172,13 +206,14 @@ export class SoundEngine {
     gain.gain.setValueAtTime(0.18, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(dest);
     osc.start(now);
     osc.stop(now + 0.26);
   }
 
   playHitDamage(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    const dest = this.sfxDest();
+    if (!this.ctx || !dest || this.muted) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -188,13 +223,14 @@ export class SoundEngine {
     gain.gain.setValueAtTime(0.28, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(dest);
     osc.start(now);
     osc.stop(now + 0.32);
   }
 
   playBoost(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    const dest = this.sfxDest();
+    if (!this.ctx || !dest || this.muted) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -204,16 +240,17 @@ export class SoundEngine {
     gain.gain.setValueAtTime(0.15, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(dest);
     osc.start(now);
     osc.stop(now + 0.28);
   }
 
   playShieldPulse(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    const dest = this.sfxDest();
+    if (!this.ctx || !dest || this.muted) return;
     const now = this.ctx.currentTime;
     [392, 587.33, 987.77].forEach((f, idx) => {
-      if (!this.ctx || !this.masterGain) return;
+      if (!this.ctx) return;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'sine';
@@ -222,17 +259,18 @@ export class SoundEngine {
       gain.gain.setValueAtTime(0.2, now + idx * 0.03);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(dest);
       osc.start(now + idx * 0.03);
       osc.stop(now + 0.44);
     });
   }
 
   playKrampusHorn(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    const dest = this.sfxDest();
+    if (!this.ctx || !dest || this.muted) return;
     const now = this.ctx.currentTime;
     [92.5, 98.0].forEach((f) => {
-      if (!this.ctx || !this.masterGain) return;
+      if (!this.ctx) return;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'sawtooth';
@@ -242,18 +280,19 @@ export class SoundEngine {
       gain.gain.linearRampToValueAtTime(0.17, now + 0.14);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(dest);
       osc.start(now);
       osc.stop(now + 0.82);
     });
   }
 
   playKrampusBanished(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    const dest = this.sfxDest();
+    if (!this.ctx || !dest || this.muted) return;
     const now = this.ctx.currentTime;
     const notes = [392, 493.88, 587.33, 783.99, 1046.5];
     notes.forEach((f, i) => {
-      if (!this.ctx || !this.masterGain) return;
+      if (!this.ctx) return;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'triangle';
@@ -262,14 +301,15 @@ export class SoundEngine {
       gain.gain.setValueAtTime(0.22, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(dest);
       osc.start(t);
       osc.stop(t + 0.37);
     });
   }
 
   playUiClick(): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
+    const dest = this.sfxDest();
+    if (!this.ctx || !dest || this.muted) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -279,7 +319,7 @@ export class SoundEngine {
     gain.gain.setValueAtTime(0.11, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(dest);
     osc.start(now);
     osc.stop(now + 0.08);
   }

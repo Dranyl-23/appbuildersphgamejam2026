@@ -1,4 +1,3 @@
-import type { QualityLevel } from '../core/GameState';
 import type { DailyManifest } from '../data/bounties';
 import { computeLevelFromXp, type ProgressionStore } from '../progression/ProgressionStore';
 import type { CloudAuthService } from '../services/CloudAuthService';
@@ -14,9 +13,8 @@ export interface MainMenuActions {
   onOpenWorkshop: () => void;
   onOpenLeaderboard: () => void;
   onOpenAccount: () => void;
+  onOpenSettings: () => void;
   onToggleMute: () => void;
-  onCycleQuality: () => void;
-  onToggleReducedShake: () => void;
 }
 
 export class MainMenuUI {
@@ -64,11 +62,6 @@ export class MainMenuUI {
     const p = this.progression.profile;
     const lv = computeLevelFromXp(p.xp);
     const totalStars = this.progression.getTotalStars();
-    const qualityLabel: Record<QualityLevel, string> = {
-      low: 'Fast',
-      medium: 'Balanced',
-      high: 'Ultra'
-    };
 
     this.element.innerHTML = `
       <div class="menu-stage-scrim" aria-hidden="true"></div>
@@ -110,19 +103,11 @@ export class MainMenuUI {
           </button>
           <button
             class="util-btn"
-            data-act="quality"
-            aria-label="Cycle graphics quality"
+            data-act="settings"
+            aria-label="Open Game Settings"
           >
-            ${icon('sparkle', 15)}
-            <span class="util-label">${qualityLabel[p.quality]}</span>
-          </button>
-          <button
-            class="util-btn"
-            data-act="shake"
-            aria-label="Toggle camera motion"
-          >
-            ${icon('camera', 15)}
-            <span class="util-label">${p.reducedShake ? 'Calm Cam' : 'Dynamic'}</span>
+            ${icon('settings', 15)}
+            <span class="util-label">Settings</span>
           </button>
         </div>
       </header>
@@ -213,16 +198,9 @@ export class MainMenuUI {
     this.element.querySelector('[data-act="workshop"]')?.addEventListener('click', () => this.actions.onOpenWorkshop());
     this.element.querySelector('[data-act="leaderboard"]')?.addEventListener('click', () => this.actions.onOpenLeaderboard());
     this.element.querySelector('[data-act="account"]')?.addEventListener('click', () => this.actions.onOpenAccount());
+    this.element.querySelector('[data-act="settings"]')?.addEventListener('click', () => this.actions.onOpenSettings());
     this.element.querySelector('[data-act="mute"]')?.addEventListener('click', () => {
       this.actions.onToggleMute();
-      this.render();
-    });
-    this.element.querySelector('[data-act="quality"]')?.addEventListener('click', () => {
-      this.actions.onCycleQuality();
-      this.render();
-    });
-    this.element.querySelector('[data-act="shake"]')?.addEventListener('click', () => {
-      this.actions.onToggleReducedShake();
       this.render();
     });
   }
