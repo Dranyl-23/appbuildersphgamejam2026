@@ -132,12 +132,24 @@ export function buildCopyScoreText(callsign: string, sleighId: SleighId, summary
   const mission = getMissionById(summary.missionId);
   const sleigh = getSleighById(sleighId);
   const stars = '⭐'.repeat(summary.starsEarned);
+  const liveUrl =
+    typeof window !== 'undefined' &&
+    window.location.origin.startsWith('http') &&
+    !window.location.hostname.includes('localhost') &&
+    !window.location.hostname.startsWith('127.') &&
+    !window.location.hostname.startsWith('192.168.')
+      ? window.location.origin
+      : '';
+
   return [
     `🎅 Santa's Delivery Nightmare 3D — ${mission.title}`,
     `🏆 Score: ${summary.score.toLocaleString()} ${stars}`,
     `🎁 Deliveries: ${summary.deliveries} (${summary.perfects} Perfects | ${summary.parolDeliveries} Parol 2x)`,
     `🔥 Max Combo: ${summary.maxCombo} | ⚡ Krampus Banished: ${summary.krampusBanishes}`,
     `🛷 Sleigh: ${sleigh.name} | Pilot: ${callsign}`,
+    liveUrl ? `🎮 Play free: ${liveUrl}` : '',
     `Can you beat my score? #appbuildersphgamejam2026`
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
