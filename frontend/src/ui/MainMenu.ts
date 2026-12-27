@@ -14,6 +14,7 @@ export interface MainMenuActions {
   onOpenLeaderboard: () => void;
   onOpenAccount: () => void;
   onOpenSettings: () => void;
+  onOpenHome?: () => void;
   onToggleMute: () => void;
 }
 
@@ -84,6 +85,14 @@ export class MainMenuUI {
         </div>
 
         <div class="utility-strip velvet-bar">
+          ${
+            this.actions.onOpenHome
+              ? `<button class="util-btn" data-act="home" aria-label="Return to Home Page" title="Home Page">
+                  ${icon('home', 15)}
+                  <span class="util-label">Home</span>
+                </button>`
+              : ''
+          }
           <button
             class="util-btn brass-pill"
             data-act="leaderboard"
@@ -199,6 +208,7 @@ export class MainMenuUI {
     this.element.querySelector('[data-act="leaderboard"]')?.addEventListener('click', () => this.actions.onOpenLeaderboard());
     this.element.querySelector('[data-act="account"]')?.addEventListener('click', () => this.actions.onOpenAccount());
     this.element.querySelector('[data-act="settings"]')?.addEventListener('click', () => this.actions.onOpenSettings());
+    this.element.querySelector('[data-act="home"]')?.addEventListener('click', () => this.actions.onOpenHome?.());
     this.element.querySelector('[data-act="mute"]')?.addEventListener('click', () => {
       this.actions.onToggleMute();
       this.render();

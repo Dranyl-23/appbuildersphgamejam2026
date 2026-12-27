@@ -81,13 +81,15 @@ export class Game {
   private readonly keysDown = new Set<string>();
   private totalTime = 0;
   private menuCruiseZ = 0;
+  private suspended = false;
   private workshopDragPointerId: number | null = null;
   private workshopLastX = 0;
   private workshopLastY = 0;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly uiRoot: HTMLElement
+    private readonly uiRoot: HTMLElement,
+    private readonly onReturnHome?: () => void
   ) {
     this.progression = new ProgressionStore(new LocalStorageProgression());
     this.leaderboard = new LaravelApiClient();
@@ -290,6 +292,12 @@ export class Game {
         this.sound.playUiClick();
         this.settingsModalUI.open();
       },
+      onOpenHome: this.onReturnHome
+        ? () => {
+            this.sound.playUiClick();
+            this.onReturnHome?.();
+          }
+        : undefined,
       onToggleMute: () => {
         this.sound.unlock();
         const muted = this.sound.toggleMute();
@@ -486,6 +494,18 @@ export class Game {
     this.village.setQuality(quality);
   }
 
+  launchEndlessFromHome(): void {
+    this.sound.unlock();
+    this.startMission('endless');
+  }
+
+  setSuspended(suspended: boolean): void {
+    this.suspended = suspended;
+    if (!suspended) {
+      this.engine.resize();
+    }
+  }
+
   private startMission(id: MissionId): void {
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -658,6 +678,7 @@ export class Game {
   }
 
   private tick(): void {
+    if (this.suspended) return;
     const rawDt = this.engine.getDeltaTime() / 1000;
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
 
