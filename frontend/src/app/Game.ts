@@ -1,11 +1,16 @@
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
+import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
+import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
+import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import { GlowLayer } from '@babylonjs/core/Layers/glowLayer';
 import '@babylonjs/core/Layers/effectLayerSceneComponent';
+import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
+import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent';
 
 import { SoundEngine } from '../audio/SoundEngine';
 import { EventBus } from '../core/EventBus';
@@ -14,6 +19,7 @@ import { applyDailyChallengeOverride, type MissionId } from '../data/missions';
 import { getSleighById } from '../data/sleighs';
 import { KrampusAI } from '../enemies/KrampusAI';
 import { SnowflakeVillage } from '../environment/SnowflakeVillage';
+import { createProceduralTextures, type ProceduralTexturePack } from '../graphics/ProceduralTextures';
 import { DeliverySystem } from '../gameplay/DeliverySystem';
 import { GiftSystem } from '../gameplay/GiftSystem';
 import { HazardSystem } from '../gameplay/HazardSystem';
@@ -37,7 +43,11 @@ import { WorkshopUI } from '../ui/WorkshopUI';
 export class Game {
   private readonly engine: Engine;
   private readonly scene: Scene;
+  private readonly textures: ProceduralTexturePack;
+  private readonly moonDirLight: DirectionalLight;
+  private readonly shadowGenerator: ShadowGenerator;
   private readonly glowLayer: GlowLayer;
+  private readonly pipeline: DefaultRenderingPipeline;
   private readonly state = new GameStateMachine();
   private readonly events = new EventBus();
   private readonly sound = new SoundEngine();
@@ -84,32 +94,71 @@ export class Game {
     });
     this.scene = new Scene(this.engine);
 
+    // Cinematic Moonlit Night Lighting (cool blue zenith + warm shadows + directional moonlight)
     const hemi = new HemisphericLight('hemiLight', new Vector3(0, 1, 0), this.scene);
-    hemi.intensity = 0.72;
-    hemi.diffuse = new Color3(0.75, 0.88, 1.0);
-    hemi.groundColor = new Color3(0.14, 0.2, 0.36);
+    hemi.intensity = 0.62;
+    hemi.diffuse = new Color3(0.68, 0.82, 1.0);
+    hemi.groundColor = new Color3(0.08, 0.14, 0.28);
 
-    const dir = new DirectionalLight('moonDirLight', new Vector3(0.35, -0.82, 0.45), this.scene);
-    dir.intensity = 0.85;
-    dir.diffuse = new Color3(0.92, 0.94, 1.0);
+    this.moonDirLight = new DirectionalLight('moonDirLight', new Vector3(0.42, -0.78, -0.46), this.scene);
+    this.moonDirLight.position = new Vector3(-28, 48, 30);
+    this.moonDirLight.intensity = 1.25;
+    this.moonDirLight.diffuse = new Color3(0.86, 0.92, 1.0);
+    this.moonDirLight.specular = new Color3(0.95, 0.98, 1.0);
 
+    // Real-Time Soft Moonlight Shadows on the Snow Valley!
+    this.shadowGenerator = new ShadowGenerator(1024, this.moonDirLight);
+    this.shadowGenerator.useBlurExponentialShadowMap = true;
+    this.shadowGenerator.blurKernel = 16;
+    this.shadowGenerator.darkness = 0.35;
+    this.shadowGenerator.bias = 0.0015;
+    this.shadowGenerator.normalBias = 0.02;
+
+    // Procedural PBR & Sky Texture Pack (0 KB network cost!)
+    this.textures = createProceduralTextures(this.scene);
+
+    // Restrained Selective GlowLayer for Rudolph's nose, lanterns, Parol stars & Aurora
     this.glowLayer = new GlowLayer('magicGlow', this.scene, {
       mainTextureFixedSize: 256,
-      blurKernelSize: 28
+      blurKernelSize: 24
     });
-    this.glowLayer.intensity = 0.65;
+    this.glowLayer.intensity = 0.48;
 
-    this.village = new SnowflakeVillage(this.scene);
-    this.sleighRig = buildSleighRig(this.scene, getSleighById(this.progression.profile.equippedSleigh));
+    this.village = new SnowflakeVillage(this.scene, this.textures);
+    this.sleighRig = buildSleighRig(
+      this.scene,
+      getSleighById(this.progression.profile.equippedSleigh),
+      this.textures.softSparkle
+    );
     this.sleighRig.setInventoryPreview(['red_star', 'green_ribbon', 'blue_snowflake', 'golden_parol']);
+    for (const caster of this.sleighRig.shadowCasters) {
+      this.shadowGenerator.addShadowCaster(caster, false);
+    }
+
     this.camera = new CameraController(this.scene);
     this.camera.setReducedShake(this.progression.profile.reducedShake);
+
+    // ACES Filmic Tone Mapping + Selective Bloom + FXAA Post-Processing Pipeline!
+    this.pipeline = new DefaultRenderingPipeline('cinematicPipeline', true, this.scene, [this.camera.camera]);
+    this.pipeline.fxaaEnabled = true;
+    this.pipeline.bloomEnabled = true;
+    this.pipeline.bloomThreshold = 0.78;
+    this.pipeline.bloomWeight = 0.34;
+    this.pipeline.bloomKernel = 48;
+    this.pipeline.imageProcessingEnabled = true;
+    this.pipeline.imageProcessing.toneMappingEnabled = true;
+    this.pipeline.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
+    this.pipeline.imageProcessing.contrast = 1.12;
+    this.pipeline.imageProcessing.exposure = 1.06;
+    this.pipeline.imageProcessing.vignetteEnabled = true;
+    this.pipeline.imageProcessing.vignetteWeight = 1.35;
+    this.pipeline.imageProcessing.vignetteColor = new Color4(0.02, 0.05, 0.14, 1);
 
     this.gifts = new GiftSystem(this.scene);
     this.delivery = new DeliverySystem(this.scene);
     this.delivery.setVisible(false);
     this.hazards = new HazardSystem(this.scene);
-    this.krampus = new KrampusAI(this.scene);
+    this.krampus = new KrampusAI(this.scene, this.textures.softSmoke);
 
     this.runManager = new RunManager(
       this.events,
@@ -367,9 +416,13 @@ export class Game {
   }
 
   private applyQuality(quality: QualityLevel): void {
-    const scale = quality === 'low' ? 1.5 : quality === 'medium' ? 1.1 : 1.0;
+    const scale = quality === 'low' ? 1.45 : quality === 'medium' ? 1.05 : 1.0;
     this.engine.setHardwareScalingLevel(scale);
     this.glowLayer.isEnabled = quality !== 'low';
+    this.pipeline.bloomEnabled = quality !== 'low';
+    this.pipeline.fxaaEnabled = quality !== 'low';
+    this.pipeline.samples = quality === 'high' ? 4 : 1;
+    this.shadowGenerator.darkness = quality === 'low' ? 1.0 : 0.35;
     this.village.setQuality(quality);
   }
 
@@ -494,14 +547,20 @@ export class Game {
 
     if (this.state.screen === 'PLAYING') {
       this.runManager.update(dt, this.totalTime, this.sampleFlightInput());
+      this.moonDirLight.position.set(
+        this.flight.position.x - 24,
+        46,
+        this.flight.position.z + 24
+      );
     } else if (this.state.screen !== 'PAUSED') {
       const cruiseSpeed = this.state.screen === 'WORKSHOP' ? 4 : 11;
       this.menuCruiseZ += dt * cruiseSpeed;
       const hoverPos = new Vector3(
         Math.sin(this.totalTime * 0.45) * (this.state.screen === 'WORKSHOP' ? 0 : 3.2),
-        17.5,
+        15.5,
         this.menuCruiseZ
       );
+      this.moonDirLight.position.set(hoverPos.x - 24, 46, hoverPos.z + 24);
       this.sleighRig.root.position.copyFrom(hoverPos);
       this.sleighRig.updateAnimation(dt, this.totalTime, {
         bankAngle: this.state.screen === 'WORKSHOP' ? 0 : Math.cos(this.totalTime * 0.45) * 0.12,
