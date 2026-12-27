@@ -1116,7 +1116,7 @@ input:focus-visible,
 
 .skill-tree-layout {
   display: grid;
-  grid-template-columns: 1.38fr 1fr;
+  grid-template-columns: 1.42fr 1fr;
   gap: 20px;
   align-items: stretch;
 }
@@ -1124,14 +1124,13 @@ input:focus-visible,
 .pine-tree-stage {
   position: relative;
   width: 100%;
-  min-height: 450px;
+  min-height: 468px;
   border-radius: var(--radius-md);
-  background:
-    radial-gradient(circle at 50% 14%, rgba(242, 207, 126, 0.16), transparent 44%),
-    radial-gradient(circle at 50% 45%, rgba(51, 207, 185, 0.1), transparent 62%),
-    linear-gradient(180deg, #071024 0%, #0b1933 64%, #091326 100%);
-  border: 1px solid var(--brass-line);
-  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.55);
+  background: linear-gradient(180deg, #060d1f 0%, #0a162e 65%, #071022 100%);
+  border: 1px solid var(--brass-line-strong);
+  box-shadow:
+    inset 0 0 46px rgba(0, 0, 0, 0.58),
+    0 12px 30px rgba(0, 0, 0, 0.42);
   overflow: hidden;
 }
 
@@ -1142,70 +1141,150 @@ input:focus-visible,
   height: 100%;
 }
 
-/* Real Hanging Glass Bauble Ornament with Metallic Brass Cap */
-.ornament-node {
+.tree-fairy-bulb {
+  animation: fairyTwinkle 2.6s infinite ease-in-out alternate;
+}
+
+@keyframes fairyTwinkle {
+  0% { opacity: 0.35; }
+  100% { opacity: 1; }
+}
+
+.ornament-anchor {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 56px;
-  height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  z-index: 2;
+}
+
+/* Hand-Blown Glass Bauble Ornament with Specular Highlight & Fluted Brass Crown */
+.ornament-node {
+  position: relative;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
-  border: 2px solid rgba(212, 157, 61, 0.36);
-  background: radial-gradient(circle at 32% 28%, rgba(36, 52, 92, 0.95), rgba(10, 17, 36, 0.98));
+  border: 2px solid rgba(212, 157, 61, 0.42);
+  background:
+    radial-gradient(circle at 30% 26%, rgba(255, 255, 255, 0.24) 0%, transparent 40%),
+    radial-gradient(circle at 50% 62%, rgba(24, 38, 72, 0.92), rgba(7, 13, 28, 0.98));
   color: var(--text-frost);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   transition: transform 0.18s var(--ease-out), box-shadow 0.2s ease, border-color 0.2s ease;
-  z-index: 2;
   box-shadow:
-    0 6px 16px rgba(0, 0, 0, 0.55),
-    inset 0 2px 4px rgba(255, 255, 255, 0.16);
+    0 8px 18px rgba(0, 0, 0, 0.62),
+    inset 0 2px 5px rgba(255, 255, 255, 0.2),
+    inset 0 -4px 8px rgba(0, 0, 0, 0.45);
 }
 
-/* Brass ornament cap & hanging crown on top of every bauble */
+.ornament-node.capstone {
+  width: 58px;
+  height: 58px;
+}
+
+/* Fluted Metallic Brass Cap & Hanging Ring atop Every Bauble */
 .ornament-node::before {
   content: '';
   position: absolute;
   top: -7px;
   left: 50%;
   transform: translateX(-50%);
-  width: 14px;
-  height: 6px;
+  width: 15px;
+  height: 7px;
   border-radius: 3px 3px 1px 1px;
-  background: linear-gradient(90deg, #8c601c, #f2cf7e, #8c601c);
-  border: 1px solid rgba(255, 241, 204, 0.55);
+  background: linear-gradient(90deg, #7c5215, #f5d88a, #8c601c);
+  border: 1px solid rgba(255, 244, 214, 0.62);
+  box-shadow: 0 -2px 0 1px rgba(242, 207, 126, 0.55);
+}
+
+/* Curved Glass Bauble Specular Glint */
+.ornament-node::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 10px;
+  width: 14px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.34);
+  transform: rotate(-32deg);
+  pointer-events: none;
 }
 
 .ornament-node:hover {
-  transform: translate(-50%, -50%) scale(1.1);
+  transform: scale(1.1);
 }
 
 .ornament-node.selected {
   box-shadow:
-    0 0 0 3px rgba(255, 241, 204, 0.72),
-    0 0 26px rgba(242, 207, 126, 0.75);
+    0 0 0 3px rgba(255, 241, 204, 0.85),
+    0 0 28px rgba(242, 207, 126, 0.82);
 }
 
 .ornament-node.unlocked {
   border-color: var(--brass-bright);
-  background: radial-gradient(circle at 32% 28%, #fff1bf 0%, #e0a338 56%, #995812 100%);
-  color: #261403;
+  background:
+    radial-gradient(circle at 30% 24%, #fff8dc 0%, #f2c456 38%, #c97a16 82%, #7d4108 100%);
+  color: #241202;
   box-shadow:
-    0 0 24px rgba(242, 207, 126, 0.72),
-    inset 0 2px 6px rgba(255, 252, 234, 0.65);
+    0 0 26px rgba(242, 207, 126, 0.8),
+    inset 0 2px 7px rgba(255, 252, 236, 0.72);
 }
 
 .ornament-node.available {
   border-color: var(--aurora-bright);
-  background: radial-gradient(circle at 32% 28%, rgba(44, 152, 146, 0.92), rgba(11, 48, 56, 0.96));
-  color: #e6fffb;
+  background:
+    radial-gradient(circle at 30% 24%, rgba(142, 245, 231, 0.52) 0%, rgba(28, 128, 122, 0.92) 48%, rgba(8, 42, 52, 0.98) 100%);
+  color: #eafffc;
   animation: ornamentPulse 2s infinite ease-in-out;
 }
 
 .ornament-node.locked {
-  opacity: 0.56;
-  color: var(--text-dim);
+  opacity: 0.74;
+  border-color: rgba(168, 192, 224, 0.3);
+  color: rgba(186, 206, 235, 0.72);
+}
+
+.ornament-cost-pip {
+  position: absolute;
+  top: -6px;
+  right: -10px;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #f5d88a, #c88e2e);
+  border: 1px solid #fff5d6;
+  color: #1c1002;
+  font-size: 0.6rem;
+  font-weight: 900;
+  line-height: 1.25;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.ornament-label {
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: rgba(6, 12, 26, 0.82);
+  border: 1px solid rgba(212, 157, 61, 0.22);
+  color: var(--text-muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+.ornament-label.lit {
+  border-color: rgba(242, 207, 126, 0.62);
+  color: var(--brass-bright);
+}
+.ornament-label.avail {
+  border-color: rgba(142, 245, 231, 0.55);
+  color: var(--aurora-bright);
 }
 
 @keyframes ornamentPulse {
