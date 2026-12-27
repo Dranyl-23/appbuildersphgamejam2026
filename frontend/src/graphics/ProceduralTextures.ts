@@ -1,20 +1,30 @@
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { EquiRectangularCubeTexture } from '@babylonjs/core/Materials/Textures/equiRectangularCubeTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { Scene } from '@babylonjs/core/scene';
 
 export interface ProceduralTexturePack {
+  environmentCube: EquiRectangularCubeTexture;
   skyDome: DynamicTexture;
   moon: DynamicTexture;
   moonHalo: DynamicTexture;
   auroraCurtain: DynamicTexture;
+  twilightCloud: DynamicTexture;
+  stardustRibbon: DynamicTexture;
   snowDiffuse: DynamicTexture;
   snowBump: DynamicTexture;
+  cobblePath: DynamicTexture;
   iceDiffuse: DynamicTexture;
   cottageWall: DynamicTexture;
   cottageEmissive: DynamicTexture;
   cottageRoof: DynamicTexture;
   chimneyBrick: DynamicTexture;
   mountainRock: DynamicTexture;
+  cliffRock: DynamicTexture;
+  pineNeedle: DynamicTexture;
+  sleighFiligree: DynamicTexture;
+  reindeerFur: DynamicTexture;
+  parolCapiz: DynamicTexture;
   beaconBeam: DynamicTexture;
   softSnow: DynamicTexture;
   softSparkle: DynamicTexture;
@@ -23,8 +33,60 @@ export interface ProceduralTexturePack {
 }
 
 /**
- * Generates crisp procedural canvas textures & bump maps once at startup (0 KB network cost)
- * to turn low-poly primitives into rich, illuminated stylized-realistic 3D materials.
+ * Generates a 360-degree equirectangular Night + Full Moon + Aurora + Warm Village
+ * environment reflection map (IBL) so every PBR gold runner, clearcoat red sleigh,
+ * brass lantern, and frozen river reflects real sky & village lights!
+ */
+function createEnvironmentReflectionCube(scene: Scene): EquiRectangularCubeTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  // Vertical sky-to-snow twilight irradiance gradient
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0.0, '#071434');
+  g.addColorStop(0.32, '#133163');
+  g.addColorStop(0.47, '#274d7a');
+  g.addColorStop(0.52, '#5a4a38'); // Warm glowing village bounce along horizon!
+  g.addColorStop(0.65, '#3b5882'); // Moonlit snow ground bounce
+  g.addColorStop(1.0, '#1e3252');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Bright Full Moon specular highlight spot (upper left)
+  const moonSpot = ctx.createRadialGradient(135, 62, 4, 135, 62, 56);
+  moonSpot.addColorStop(0, '#ffffff');
+  moonSpot.addColorStop(0.28, 'rgba(215, 240, 255, 0.92)');
+  moonSpot.addColorStop(0.65, 'rgba(120, 190, 255, 0.35)');
+  moonSpot.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = moonSpot;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Vibrant Emerald-Teal Aurora specular ribbon
+  const aur = ctx.createRadialGradient(270, 56, 12, 270, 56, 150);
+  aur.addColorStop(0, 'rgba(72, 255, 205, 0.85)');
+  aur.addColorStop(0.5, 'rgba(42, 195, 245, 0.42)');
+  aur.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = aur;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Warm Golden Village Glow Pools along lower horizon (gives gold runners warm highlights!)
+  for (const x of [90, 220, 340, 445]) {
+    const warm = ctx.createRadialGradient(x, 146, 5, x, 146, 62);
+    warm.addColorStop(0, 'rgba(255, 212, 102, 0.82)');
+    warm.addColorStop(0.5, 'rgba(255, 162, 52, 0.32)');
+    warm.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = warm;
+    ctx.fillRect(0, 0, 512, 256);
+  }
+
+  return new EquiRectangularCubeTexture(canvas.toDataURL('image/png'), scene, 128, false, false);
+}
+
+/**
+ * Generates crisp painterly procedural PBR textures, tangent-space normal maps,
+ * baroque sleigh scrollwork, fur gradients, pine needles, clouds, and stardust ribbons.
  */
 export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
   const created: DynamicTexture[] = [];
@@ -33,39 +95,44 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     return tex;
   };
 
+  const environmentCube = createEnvironmentReflectionCube(scene);
+
   // 1. Rich Midnight-to-Twilight Starfield Sky Dome
   const skyDome = track(new DynamicTexture('skyDomeTex', { width: 1024, height: 512 }, scene, true));
   {
     const ctx = skyDome.getContext();
     const g = ctx.createLinearGradient(0, 0, 0, 512);
-    g.addColorStop(0.0, '#020612');
-    g.addColorStop(0.35, '#071330');
-    g.addColorStop(0.62, '#112554');
-    g.addColorStop(0.78, '#1a3466');
-    g.addColorStop(1.0, '#0d1b3a');
+    g.addColorStop(0.0, '#03081a');
+    g.addColorStop(0.32, '#09183c');
+    g.addColorStop(0.58, '#142c62');
+    g.addColorStop(0.76, '#1f3d78');
+    g.addColorStop(1.0, '#0f2044');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 1024, 512);
 
-    // Subtle Milky Way nebula glow band
-    const neb = ctx.createRadialGradient(540, 175, 20, 540, 175, 340);
-    neb.addColorStop(0, 'rgba(92, 168, 255, 0.22)');
-    neb.addColorStop(0.5, 'rgba(130, 88, 225, 0.10)');
+    const neb = ctx.createRadialGradient(540, 170, 20, 540, 170, 360);
+    neb.addColorStop(0, 'rgba(92, 175, 255, 0.24)');
+    neb.addColorStop(0.45, 'rgba(138, 86, 228, 0.12)');
     neb.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = neb;
     ctx.fillRect(0, 0, 1024, 512);
 
-    // Crisp multi-sized twinkling starfield (seeded deterministic look)
     let s = 1337;
     const rand = () => {
       s = (s * 16807) % 2147483647;
       return (s - 1) / 2147483646;
     };
-    for (let i = 0; i < 650; i++) {
+    for (let i = 0; i < 720; i++) {
       const x = rand() * 1024;
-      const y = rand() * 340;
-      const r = rand() < 0.85 ? 0.6 + rand() * 0.9 : 1.5 + rand() * 1.1;
+      const y = rand() * 345;
+      const r = rand() < 0.84 ? 0.55 + rand() * 0.9 : 1.4 + rand() * 1.1;
       const a = 0.35 + rand() * 0.65;
-      ctx.fillStyle = rand() < 0.2 ? `rgba(175,225,255,${a})` : rand() < 0.15 ? `rgba(255,235,190,${a})` : `rgba(255,255,255,${a})`;
+      ctx.fillStyle =
+        rand() < 0.22
+          ? `rgba(175,228,255,${a})`
+          : rand() < 0.16
+            ? `rgba(255,235,188,${a})`
+            : `rgba(255,255,255,${a})`;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
@@ -78,26 +145,26 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
   {
     const ctx = moon.getContext();
     const g = ctx.createRadialGradient(112, 108, 12, 128, 128, 128);
-    g.addColorStop(0, '#fffef5');
-    g.addColorStop(0.7, '#e2ebfa');
-    g.addColorStop(1, '#a9bddc');
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.68, '#e3eefc');
+    g.addColorStop(1, '#9cb6d9');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 256, 256);
 
     const craters: [number, number, number, number][] = [
-      [84, 92, 26, 0.16],
-      [152, 78, 34, 0.13],
-      [136, 154, 28, 0.17],
-      [68, 152, 18, 0.14],
-      [178, 134, 16, 0.12],
-      [112, 118, 12, 0.1],
-      [118, 60, 14, 0.11],
-      [96, 178, 22, 0.13]
+      [84, 92, 28, 0.2],
+      [152, 78, 36, 0.16],
+      [136, 154, 30, 0.2],
+      [68, 152, 20, 0.17],
+      [178, 134, 18, 0.14],
+      [112, 118, 14, 0.12],
+      [118, 60, 16, 0.14],
+      [96, 178, 24, 0.16]
     ];
     for (const [cx, cy, r, alpha] of craters) {
       const cg = ctx.createRadialGradient(cx - r * 0.2, cy - r * 0.2, r * 0.1, cx, cy, r);
-      cg.addColorStop(0, `rgba(110, 132, 168, ${alpha})`);
-      cg.addColorStop(0.85, `rgba(130, 150, 185, ${alpha * 0.65})`);
+      cg.addColorStop(0, `rgba(98, 124, 165, ${alpha})`);
+      cg.addColorStop(0.85, `rgba(122, 145, 182, ${alpha * 0.65})`);
       cg.addColorStop(1, 'rgba(255, 255, 255, 0)');
       ctx.fillStyle = cg;
       ctx.beginPath();
@@ -112,10 +179,10 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
   {
     const ctx = moonHalo.getContext();
     ctx.clearRect(0, 0, 256, 256);
-    const g = ctx.createRadialGradient(128, 128, 24, 128, 128, 126);
-    g.addColorStop(0, 'rgba(210, 232, 255, 0.72)');
-    g.addColorStop(0.38, 'rgba(135, 195, 255, 0.26)');
-    g.addColorStop(0.75, 'rgba(72, 140, 235, 0.08)');
+    const g = ctx.createRadialGradient(128, 128, 22, 128, 128, 126);
+    g.addColorStop(0, 'rgba(220, 238, 255, 0.78)');
+    g.addColorStop(0.38, 'rgba(138, 198, 255, 0.3)');
+    g.addColorStop(0.75, 'rgba(72, 142, 240, 0.1)');
     g.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 256, 256);
@@ -123,21 +190,19 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     moonHalo.update();
   }
 
-  // 4. Silky Vertical-Ray Aurora Borealis Curtain Texture (zero hard edges!)
+  // 4. Silky Vertical-Ray Aurora Borealis Curtain
   const auroraCurtain = track(new DynamicTexture('auroraCurtainTex', { width: 512, height: 256 }, scene, false));
   {
     const ctx = auroraCurtain.getContext();
     ctx.clearRect(0, 0, 512, 256);
-
-    // Draw dozens of soft vertical glowing aurora rays that fade smoothly at top, bottom, left, right
     for (let x = 0; x < 512; x += 3) {
       const edgeFade = Math.sin((x / 512) * Math.PI);
-      const rayStrength = (0.35 + 0.65 * Math.pow(Math.sin(x * 0.065) * 0.5 + 0.5, 2)) * edgeFade;
+      const rayStrength = (0.32 + 0.68 * Math.pow(Math.sin(x * 0.068) * 0.5 + 0.5, 2)) * edgeFade;
       const g = ctx.createLinearGradient(0, 0, 0, 256);
-      g.addColorStop(0.0, 'rgba(130, 60, 255, 0)');
-      g.addColorStop(0.24, `rgba(128, 72, 255, ${0.34 * rayStrength})`);
-      g.addColorStop(0.55, `rgba(42, 235, 215, ${0.72 * rayStrength})`);
-      g.addColorStop(0.78, `rgba(62, 255, 175, ${0.88 * rayStrength})`);
+      g.addColorStop(0.0, 'rgba(135, 65, 255, 0)');
+      g.addColorStop(0.22, `rgba(140, 75, 255, ${0.42 * rayStrength})`);
+      g.addColorStop(0.54, `rgba(45, 238, 215, ${0.78 * rayStrength})`);
+      g.addColorStop(0.78, `rgba(68, 255, 178, ${0.92 * rayStrength})`);
       g.addColorStop(1.0, 'rgba(42, 255, 195, 0)');
       ctx.fillStyle = g;
       ctx.fillRect(x, 0, 4, 256);
@@ -146,7 +211,65 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     auroraCurtain.update();
   }
 
-  // 5. Snow Diffuse + TRUE RGB Tangent-Space Normal Map (#8080ff flat up — zero dark striping!)
+  // 5. Painterly Backlit Twilight Cloud Wisp (frames Moon, Aurora & Krampus Storm!)
+  const twilightCloud = track(new DynamicTexture('twilightCloudTex', { width: 512, height: 256 }, scene, false));
+  {
+    const ctx = twilightCloud.getContext();
+    ctx.clearRect(0, 0, 512, 256);
+    const puffs: [number, number, number, number][] = [
+      [135, 145, 95, 0.55],
+      [220, 118, 115, 0.72],
+      [310, 126, 108, 0.68],
+      [388, 152, 84, 0.52],
+      [256, 158, 130, 0.65]
+    ];
+    for (const [cx, cy, r, a] of puffs) {
+      const g = ctx.createRadialGradient(cx, cy - r * 0.22, r * 0.12, cx, cy, r);
+      g.addColorStop(0, `rgba(170, 205, 245, ${a * 0.68})`);
+      g.addColorStop(0.45, `rgba(74, 108, 168, ${a * 0.55})`);
+      g.addColorStop(1, 'rgba(20, 35, 72, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    twilightCloud.hasAlpha = true;
+    twilightCloud.update();
+  }
+
+  // 6. Sweeping Golden Stardust Ribbon Trail Texture (iconic og-image.jpg magic stream!)
+  const stardustRibbon = track(new DynamicTexture('stardustRibbonTex', { width: 512, height: 128 }, scene, false));
+  {
+    const ctx = stardustRibbon.getContext();
+    ctx.clearRect(0, 0, 512, 128);
+    // Horizontal fade from bright sleigh head (right) to vanishing stardust tail (left)
+    for (let x = 0; x < 512; x += 2) {
+      const along = Math.pow(x / 512, 0.85);
+      const g = ctx.createLinearGradient(0, 0, 0, 128);
+      g.addColorStop(0.0, 'rgba(255, 210, 95, 0)');
+      g.addColorStop(0.28, `rgba(255, 198, 72, ${0.28 * along})`);
+      g.addColorStop(0.5, `rgba(255, 248, 205, ${0.88 * along})`);
+      g.addColorStop(0.72, `rgba(255, 198, 72, ${0.28 * along})`);
+      g.addColorStop(1.0, 'rgba(255, 210, 95, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, 0, 3, 128);
+    }
+    // Embedded glittering star motes along the ribbon
+    for (let i = 0; i < 160; i++) {
+      const px = (i * 53) % 512;
+      const py = 16 + ((i * 37) % 96);
+      const alpha = (px / 512) * 0.9;
+      const rad = i % 5 === 0 ? 3.2 : 1.6;
+      ctx.fillStyle = `rgba(255, 250, 220, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(px, py, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    stardustRibbon.hasAlpha = true;
+    stardustRibbon.update();
+  }
+
+  // 7. Snow Diffuse + TRUE RGB Tangent-Space Normal Map (#8080ff flat up)
   const snowDiffuse = track(new DynamicTexture('snowDiffTex', 512, scene, true));
   const snowBump = track(new DynamicTexture('snowBumpTex', 512, scene, true));
   {
@@ -155,11 +278,9 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
 
     dCtx.fillStyle = '#c4daf2';
     dCtx.fillRect(0, 0, 512, 512);
-    // Tangent-space flat normal (128, 128, 255) = pointing straight up!
     bCtx.fillStyle = 'rgb(128, 128, 255)';
     bCtx.fillRect(0, 0, 512, 512);
 
-    // Subtle organic moonlit snow-drift undulations & soft blue twilight shading
     for (let i = 0; i < 28; i++) {
       const y = (i / 28) * 512;
       const cx = 256 + Math.sin(i * 1.7) * 110;
@@ -167,7 +288,7 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
 
       const gD = dCtx.createLinearGradient(0, y - ry, 0, y + ry);
       gD.addColorStop(0, 'rgba(155, 186, 226, 0.14)');
-      gD.addColorStop(0.5, 'rgba(238, 246, 255, 0.22)');
+      gD.addColorStop(0.5, 'rgba(238, 246, 255, 0.24)');
       gD.addColorStop(1, 'rgba(155, 186, 226, 0.14)');
       dCtx.save();
       dCtx.translate(cx, y);
@@ -178,7 +299,6 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
       dCtx.fill();
       dCtx.restore();
 
-      // Gentle tangent-space normal tilt (keeps B=255 so lighting stays bright & smooth!)
       const gN = bCtx.createLinearGradient(0, y - ry, 0, y + ry);
       gN.addColorStop(0, 'rgba(128, 146, 255, 0.35)');
       gN.addColorStop(0.5, 'rgba(128, 128, 255, 0.0)');
@@ -193,11 +313,10 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
       bCtx.restore();
     }
 
-    // Fine crystalline snow sparkles
     for (let i = 0; i < 360; i++) {
       const x = (i * 97) % 512;
       const y = (i * 173) % 512;
-      dCtx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.55)' : 'rgba(170,202,240,0.22)';
+      dCtx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.58)' : 'rgba(170,202,240,0.22)';
       dCtx.fillRect(x, y, 2, 2);
     }
 
@@ -214,125 +333,220 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     snowBump.update();
   }
 
-  // 6. Crystalline Frozen River Texture
-  const iceDiffuse = track(new DynamicTexture('iceDiffTex', 256, scene, true));
+  // 8. Snow-Dusted Cobblestone Village Lane Texture
+  const cobblePath = track(new DynamicTexture('cobblePathTex', 256, scene, false));
+  {
+    const ctx = cobblePath.getContext();
+    ctx.clearRect(0, 0, 256, 256);
+    // Soft snow-feathered edges on left & right of village road
+    const roadGrad = ctx.createLinearGradient(0, 0, 256, 0);
+    roadGrad.addColorStop(0, 'rgba(170, 195, 224, 0)');
+    roadGrad.addColorStop(0.18, 'rgba(155, 172, 196, 0.72)');
+    roadGrad.addColorStop(0.5, 'rgba(182, 174, 164, 0.85)');
+    roadGrad.addColorStop(0.82, 'rgba(155, 172, 196, 0.72)');
+    roadGrad.addColorStop(1, 'rgba(170, 195, 224, 0)');
+    ctx.fillStyle = roadGrad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Cobblestone pavers dusted with snow
+    for (let row = 0; row < 10; row++) {
+      const y = row * 26;
+      const shift = (row % 2) * 18;
+      for (let col = 1; col < 6; col++) {
+        const x = col * 38 + shift - 12;
+        if (x < 34 || x > 192) continue;
+        ctx.fillStyle = (row + col) % 2 === 0 ? 'rgba(135, 146, 165, 0.65)' : 'rgba(165, 158, 148, 0.62)';
+        ctx.fillRect(x, y + 3, 30, 19);
+        ctx.strokeStyle = 'rgba(235, 245, 255, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y + 3, 30, 19);
+      }
+    }
+    cobblePath.hasAlpha = true;
+    cobblePath.wrapU = Texture.WRAP_ADDRESSMODE;
+    cobblePath.wrapV = Texture.WRAP_ADDRESSMODE;
+    cobblePath.vScale = 44;
+    cobblePath.update();
+  }
+
+  // 9. Crystalline Frozen River Texture (soft alpha-feathered snowbanks — zero harsh edge!)
+  const iceDiffuse = track(new DynamicTexture('iceDiffTex', 256, scene, false));
   {
     const ctx = iceDiffuse.getContext();
+    ctx.clearRect(0, 0, 256, 256);
     const g = ctx.createLinearGradient(0, 0, 256, 0);
-    g.addColorStop(0, '#629ec8');
-    g.addColorStop(0.2, '#22598a');
-    g.addColorStop(0.5, '#3b92c8');
-    g.addColorStop(0.8, '#1e507e');
-    g.addColorStop(1, '#629ec8');
+    g.addColorStop(0.0, 'rgba(130, 185, 228, 0)');
+    g.addColorStop(0.18, 'rgba(42, 108, 162, 0.88)');
+    g.addColorStop(0.5, 'rgba(66, 156, 212, 0.96)');
+    g.addColorStop(0.82, 'rgba(38, 96, 148, 0.88)');
+    g.addColorStop(1.0, 'rgba(130, 185, 228, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 256, 256);
 
-    ctx.strokeStyle = 'rgba(210, 245, 255, 0.45)';
+    ctx.strokeStyle = 'rgba(218, 246, 255, 0.45)';
     ctx.lineWidth = 1.5;
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 18; i++) {
+      const x = 42 + ((i * 37) % 160);
+      const y = (i * 53) % 256;
       ctx.beginPath();
-      ctx.moveTo((i * 37) % 256, (i * 53) % 256);
-      ctx.lineTo(((i * 37) + 46) % 256, ((i * 53) + 28) % 256);
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 28, (y + 24) % 256);
       ctx.stroke();
     }
+    iceDiffuse.hasAlpha = true;
     iceDiffuse.wrapU = Texture.WRAP_ADDRESSMODE;
     iceDiffuse.wrapV = Texture.WRAP_ADDRESSMODE;
     iceDiffuse.vScale = 28;
     iceDiffuse.update();
   }
 
-  // 7. Rich Alpine Timber-Frame Cottage Wall + Separate Window Emissive Map!
-  const cottageWall = track(new DynamicTexture('cottageWallTex', 256, scene, true));
-  const cottageEmissive = track(new DynamicTexture('cottageEmissiveTex', 256, scene, true));
+  // 10. High-Res 512x512 Painterly Alpine Timber Cottage Wall + Separate Window Emissive Map!
+  const cottageWall = track(new DynamicTexture('cottageWallTex', 512, scene, true));
+  const cottageEmissive = track(new DynamicTexture('cottageEmissiveTex', 512, scene, true));
   {
     const wCtx = cottageWall.getContext();
     const eCtx = cottageEmissive.getContext();
 
-    // Warm dark cedar timber logs + cream plaster upper story + stone base
-    wCtx.fillStyle = '#5a3624';
-    wCtx.fillRect(0, 0, 256, 256);
-    for (let y = 0; y < 256; y += 16) {
-      wCtx.fillStyle = y % 32 === 0 ? '#4d2d1e' : '#653d29';
-      wCtx.fillRect(0, y, 256, 15);
-      wCtx.fillStyle = '#331c12';
-      wCtx.fillRect(0, y + 15, 256, 1);
+    // Warm storybook cream-stucco upper story + aged cedar lower timber + stone foundation!
+    wCtx.fillStyle = '#c8b49a';
+    wCtx.fillRect(0, 0, 512, 236);
+    // Warm cedar planks lower half
+    wCtx.fillStyle = '#68412b';
+    wCtx.fillRect(0, 236, 512, 186);
+    for (let y = 236; y < 422; y += 24) {
+      wCtx.fillStyle = y % 48 === 0 ? '#5a3622' : '#734830';
+      wCtx.fillRect(0, y, 512, 22);
+      wCtx.fillStyle = '#381e12';
+      wCtx.fillRect(0, y + 22, 512, 2);
     }
-    // Stone foundation strip at bottom
-    wCtx.fillStyle = '#4c566a';
-    wCtx.fillRect(0, 212, 256, 44);
-    for (let x = 0; x < 256; x += 28) {
-      wCtx.strokeStyle = '#2d3442';
-      wCtx.lineWidth = 2;
-      wCtx.strokeRect(x, 212, 28, 22);
-      wCtx.strokeRect(x - 14, 234, 28, 22);
+    // Hand-laid stone base foundation
+    wCtx.fillStyle = '#535e73';
+    wCtx.fillRect(0, 422, 512, 90);
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 10; col++) {
+        const x = col * 54 + (row % 2) * 24 - 12;
+        const y = 422 + row * 30;
+        wCtx.fillStyle = (row + col) % 2 === 0 ? '#626f86' : '#4a5568';
+        wCtx.fillRect(x + 2, y + 2, 50, 26);
+        wCtx.strokeStyle = '#2d3444';
+        wCtx.lineWidth = 3;
+        wCtx.strokeRect(x + 2, y + 2, 50, 26);
+      }
     }
-    // Timber cross beams
-    wCtx.fillStyle = '#341d13';
-    wCtx.fillRect(0, 0, 14, 212);
-    wCtx.fillRect(242, 0, 14, 212);
-    wCtx.fillRect(0, 114, 256, 10);
 
-    // Emissive starts black (only windows, door lantern, and Christmas lights glow!)
+    // Tudor Half-Timber Framing Beams (diagonal braces + sturdy posts!)
+    wCtx.fillStyle = '#3b2114';
+    wCtx.fillRect(0, 0, 24, 422);
+    wCtx.fillRect(488, 0, 24, 422);
+    wCtx.fillRect(0, 226, 512, 20);
+    wCtx.fillRect(194, 0, 18, 230);
+    wCtx.fillRect(300, 0, 18, 230);
+    // Diagonal Tudor braces
+    wCtx.strokeStyle = '#3b2114';
+    wCtx.lineWidth = 14;
+    wCtx.beginPath();
+    wCtx.moveTo(20, 226);
+    wCtx.lineTo(120, 32);
+    wCtx.moveTo(492, 226);
+    wCtx.lineTo(392, 32);
+    wCtx.stroke();
+
     eCtx.fillStyle = '#000000';
-    eCtx.fillRect(0, 0, 256, 256);
+    eCtx.fillRect(0, 0, 512, 512);
 
-    const drawWindow = (x: number, y: number, w: number, h: number) => {
-      // Wooden shutter frame on wall
-      wCtx.fillStyle = '#1f4d36';
-      wCtx.fillRect(x - 10, y - 4, w + 20, h + 8);
-      // Warm amber glowing pane on BOTH diffuse & emissive
+    const drawGlowingWindow = (x: number, y: number, w: number, h: number) => {
+      // Forest-green painted wooden shutters
+      wCtx.fillStyle = '#1f5038';
+      wCtx.fillRect(x - 16, y - 6, w + 32, h + 12);
+      wCtx.strokeStyle = '#123222';
+      wCtx.lineWidth = 3;
+      wCtx.strokeRect(x - 16, y - 6, w + 32, h + 12);
+
       for (const ctx of [wCtx, eCtx]) {
-        const g = ctx.createRadialGradient(x + w / 2, y + h / 2, 4, x + w / 2, y + h / 2, w * 0.8);
-        g.addColorStop(0, '#fff7cc');
-        g.addColorStop(0.55, '#ffc247');
-        g.addColorStop(1, '#d97214');
+        const g = ctx.createRadialGradient(x + w / 2, y + h / 2, 8, x + w / 2, y + h / 2, w * 0.85);
+        g.addColorStop(0, '#fffce0');
+        g.addColorStop(0.5, '#ffca52');
+        g.addColorStop(1, '#d97614');
         ctx.fillStyle = g;
         ctx.fillRect(x, y, w, h);
 
-        // Dark window mullions
-        ctx.fillStyle = '#2a160c';
-        ctx.fillRect(x + w / 2 - 2, y, 4, h);
-        ctx.fillRect(x, y + h / 2 - 2, w, 4);
+        ctx.fillStyle = '#2d180d';
+        ctx.fillRect(x + w / 2 - 4, y, 8, h);
+        ctx.fillRect(x, y + h / 2 - 4, w, 8);
       }
-      // Snow sill
-      wCtx.fillStyle = '#e8f3ff';
-      wCtx.fillRect(x - 6, y + h + 2, w + 12, 7);
+      // Snow-piled window sill
+      wCtx.fillStyle = '#ebf4ff';
+      wCtx.fillRect(x - 10, y + h + 4, w + 20, 12);
     };
 
-    drawWindow(32, 34, 62, 58);
-    drawWindow(162, 34, 62, 58);
-    drawWindow(32, 138, 56, 54);
-    drawWindow(168, 138, 56, 54);
+    drawGlowingWindow(62, 72, 108, 104);
+    drawGlowingWindow(342, 72, 108, 104);
+    drawGlowingWindow(58, 276, 108, 100);
+    drawGlowingWindow(346, 276, 108, 100);
 
-    // Arched Wooden Front Door + Festive Wreath
-    wCtx.fillStyle = '#401e12';
-    wCtx.fillRect(104, 142, 48, 76);
-    wCtx.strokeStyle = '#ffbe3b';
-    wCtx.lineWidth = 2;
-    wCtx.strokeRect(104, 142, 48, 76);
-    // Green wreath on door
-    wCtx.strokeStyle = '#1c8a4c';
-    wCtx.lineWidth = 6;
+    // Center Round Glowing Attic Window (signature og-image.jpg detail!)
+    for (const ctx of [wCtx, eCtx]) {
+      const rg = ctx.createRadialGradient(256, 120, 6, 256, 120, 42);
+      rg.addColorStop(0, '#fffde6');
+      rg.addColorStop(0.55, '#ffc94d');
+      rg.addColorStop(1, '#d97614');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(256, 120, 38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#3b2114';
+      ctx.lineWidth = 8;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(256, 82);
+      ctx.lineTo(256, 158);
+      ctx.moveTo(218, 120);
+      ctx.lineTo(294, 120);
+      ctx.stroke();
+    }
+
+    // Arched Storybook Wooden Door + Golden Porch Lantern + Wreath!
+    wCtx.fillStyle = '#472213';
     wCtx.beginPath();
-    wCtx.arc(128, 172, 11, 0, Math.PI * 2);
+    wCtx.arc(256, 330, 50, Math.PI, 0);
+    wCtx.lineTo(306, 444);
+    wCtx.lineTo(206, 444);
+    wCtx.closePath();
+    wCtx.fill();
+    wCtx.strokeStyle = '#ffbe3b';
+    wCtx.lineWidth = 4;
     wCtx.stroke();
-    // Red ribbon bow
-    wCtx.fillStyle = '#ff3b4e';
-    wCtx.fillRect(124, 180, 8, 6);
 
-    // Warm string lights draped under eaves
-    const bulbs = ['#ffcf56', '#ff4757', '#38f2d4', '#ffd97d'];
-    for (let i = 0; i < 12; i++) {
-      const bx = 12 + i * 21;
-      const by = 14 + Math.round(Math.sin((i % 4) * 0.9) * 5);
+    // Glowing door window pane & festive wreath
+    wCtx.strokeStyle = '#1c8c4e';
+    wCtx.lineWidth = 10;
+    wCtx.beginPath();
+    wCtx.arc(256, 344, 20, 0, Math.PI * 2);
+    wCtx.stroke();
+    wCtx.fillStyle = '#ff3b4e';
+    wCtx.fillRect(248, 360, 16, 12);
+
+    // Glowing golden porch lantern next to door
+    for (const ctx of [wCtx, eCtx]) {
+      ctx.fillStyle = '#ffe585';
+      ctx.beginPath();
+      ctx.arc(320, 318, 9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Warm string lights draped along eaves
+    const bulbs = ['#ffd966', '#ff5268', '#52f7df', '#ffe694'];
+    for (let i = 0; i < 18; i++) {
+      const bx = 18 + i * 28;
+      const by = 22 + Math.round(Math.sin((i % 5) * 0.85) * 9);
       const col = bulbs[i % bulbs.length];
       wCtx.fillStyle = col;
       eCtx.fillStyle = col;
       wCtx.beginPath();
-      wCtx.arc(bx, by, 4.5, 0, Math.PI * 2);
+      wCtx.arc(bx, by, 6, 0, Math.PI * 2);
       wCtx.fill();
       eCtx.beginPath();
-      eCtx.arc(bx, by, 5, 0, Math.PI * 2);
+      eCtx.arc(bx, by, 7, 0, Math.PI * 2);
       eCtx.fill();
     }
 
@@ -340,20 +554,18 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     cottageEmissive.update();
   }
 
-  // 8. Snow-Draped Shingle Roof Texture
+  // 11. Snow-Draped Shingle Roof Texture
   const cottageRoof = track(new DynamicTexture('cottageRoofTex', 256, scene, true));
   {
     const ctx = cottageRoof.getContext();
     const g = ctx.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, '#eef6ff');
-    g.addColorStop(0.55, '#cfe2f7');
-    g.addColorStop(0.85, '#8ba8cc');
+    g.addColorStop(0, '#f0f7ff');
+    g.addColorStop(0.58, '#d2e4f8');
+    g.addColorStop(0.86, '#90aed0');
     g.addColorStop(1, '#4c3830');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 256, 256);
-
-    // Subtle snow-covered shingle rows
-    ctx.strokeStyle = 'rgba(95, 130, 175, 0.28)';
+    ctx.strokeStyle = 'rgba(95, 132, 178, 0.28)';
     ctx.lineWidth = 2;
     for (let y = 24; y < 256; y += 24) {
       ctx.beginPath();
@@ -364,7 +576,7 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     cottageRoof.update();
   }
 
-  // 9. Warm Brick Chimney Texture
+  // 12. Warm Brick Chimney Texture
   const chimneyBrick = track(new DynamicTexture('chimneyBrickTex', 128, scene, true));
   {
     const ctx = chimneyBrick.getContext();
@@ -373,50 +585,228 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     for (let row = 0; row < 8; row++) {
       const offset = (row % 2) * 16;
       for (let col = -1; col < 5; col++) {
-        ctx.fillStyle = (row + col) % 2 === 0 ? '#7c362e' : '#652b25';
+        ctx.fillStyle = (row + col) % 2 === 0 ? '#853c32' : '#6c2e26';
         ctx.fillRect(col * 32 + offset + 2, row * 16 + 2, 28, 12);
       }
     }
     chimneyBrick.update();
   }
 
-  // 10. Jagged Snowy Alpine Mountain Texture (rocky slate base + bright snowy summit!)
+  // 13. Jagged Snowy Alpine Mountain Texture & Rocky Cliff Texture
   const mountainRock = track(new DynamicTexture('mountainRockTex', 256, scene, true));
   {
     const ctx = mountainRock.getContext();
     const g = ctx.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0.0, '#dcebfa');
-    g.addColorStop(0.32, '#aac6e6');
-    g.addColorStop(0.52, '#3a4f78');
-    g.addColorStop(0.82, '#1d2d4f');
-    g.addColorStop(1.0, '#121d38');
+    g.addColorStop(0.0, '#e2f0fc');
+    g.addColorStop(0.32, '#afcbe8');
+    g.addColorStop(0.52, '#3d547e');
+    g.addColorStop(0.82, '#1f3054');
+    g.addColorStop(1.0, '#13203d');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 256, 256);
-
-    // Jagged snow ridge streaks down crags
     for (let i = 0; i < 24; i++) {
       const x = (i / 24) * 256;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(225, 240, 255, 0.35)' : 'rgba(18, 28, 52, 0.35)';
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(225, 240, 255, 0.36)' : 'rgba(18, 28, 52, 0.36)';
       ctx.beginPath();
-      ctx.moveTo(x, 60);
-      ctx.lineTo(x + 16, 175 + (i % 5) * 14);
-      ctx.lineTo(x - 10, 175);
+      ctx.moveTo(x, 56);
+      ctx.lineTo(x + 16, 178 + (i % 5) * 14);
+      ctx.lineTo(x - 10, 178);
       ctx.closePath();
       ctx.fill();
     }
     mountainRock.update();
   }
 
-  // 11. Soft Vertical-Fade Chimney Light Beam Texture (replaces harsh solid neon cylinders!)
+  const cliffRock = track(new DynamicTexture('cliffRockTex', 256, scene, true));
+  {
+    const ctx = cliffRock.getContext();
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0.0, '#e6f2ff');
+    g.addColorStop(0.18, '#b8d2ec');
+    g.addColorStop(0.24, '#394862');
+    g.addColorStop(0.65, '#253147');
+    g.addColorStop(1.0, '#192235');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 20; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(16, 22, 36, 0.45)' : 'rgba(155, 185, 220, 0.22)';
+      ctx.fillRect((i * 29) % 256, 56 + (i % 4) * 30, 22, 95);
+    }
+    cliffRock.update();
+  }
+
+  // 14. Rich Snow-Laden Spruce Pine Needle Texture (replaces flat dark green cones!)
+  const pineNeedle = track(new DynamicTexture('pineNeedleTex', 256, scene, true));
+  {
+    const ctx = pineNeedle.getContext();
+    // Top half thick sunlit snow resting on pine boughs; bottom half lush deep spruce needles!
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0.0, '#eef6ff');
+    g.addColorStop(0.32, '#cce0f5');
+    g.addColorStop(0.46, '#235e47');
+    g.addColorStop(0.75, '#123e2e');
+    g.addColorStop(1.0, '#092219');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Jagged snow-drip lobes & textured pine needle strokes!
+    for (let i = 0; i < 32; i++) {
+      const x = (i / 32) * 256;
+      ctx.fillStyle = 'rgba(232, 244, 255, 0.82)';
+      ctx.beginPath();
+      ctx.moveTo(x - 10, 62);
+      ctx.lineTo(x, 124 + (i % 3) * 18);
+      ctx.lineTo(x + 10, 62);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(42, 118, 86, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, 120);
+      ctx.lineTo(x - 8, 240);
+      ctx.moveTo(x, 120);
+      ctx.lineTo(x + 8, 240);
+      ctx.stroke();
+    }
+    pineNeedle.update();
+  }
+
+  // 15. Ornate Baroque Gold Filigree on Lacquered Crimson Sleigh Texture (direct og-image.jpg vibe!)
+  const sleighFiligree = track(new DynamicTexture('sleighFiligreeTex', { width: 512, height: 256 }, scene, true));
+  {
+    const ctx = sleighFiligree.getContext() as unknown as CanvasRenderingContext2D;
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, '#c81c2b');
+    g.addColorStop(0.5, '#9d101e');
+    g.addColorStop(1, '#680812');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Top & bottom double gold border bands
+    ctx.strokeStyle = '#f5c74c';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(10, 14, 492, 228);
+    ctx.strokeStyle = '#ffe58c';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(22, 26, 468, 204);
+
+    // Baroque gold scrollwork filigree flourishes across the sleigh flank!
+    ctx.strokeStyle = '#ffcf54';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    const drawScroll = (cx: number, cy: number, scaleX: number) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(scaleX, 1);
+      ctx.beginPath();
+      ctx.moveTo(-90, 20);
+      ctx.bezierCurveTo(-50, -55, 30, -55, 70, 5);
+      ctx.bezierCurveTo(95, 42, 48, 66, 26, 36);
+      ctx.bezierCurveTo(12, 16, 34, -4, 48, 8);
+      ctx.stroke();
+
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(-25, 18);
+      ctx.bezierCurveTo(-5, 58, -68, 62, -72, 28);
+      ctx.stroke();
+
+      // Golden filigree pearl accents
+      ctx.fillStyle = '#fff0a8';
+      for (const [px, py] of [
+        [0, -28],
+        [-45, -16],
+        [42, -14],
+        [10, 28]
+      ]) {
+        ctx.beginPath();
+        ctx.arc(px, py, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+    drawScroll(155, 128, 1);
+    drawScroll(357, 128, -1);
+
+    // Central golden 8-point Christmas Star Crest!
+    ctx.fillStyle = '#ffdc6b';
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2;
+      const r = i % 2 === 0 ? 34 : 13;
+      const x = 256 + Math.cos(ang) * r;
+      const y = 128 + Math.sin(ang) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    sleighFiligree.update();
+  }
+
+  // 16. Warm Painterly Reindeer Fur Gradient Texture (chestnut → golden tan → cream!)
+  const reindeerFur = track(new DynamicTexture('reindeerFurTex', 256, scene, true));
+  {
+    const ctx = reindeerFur.getContext();
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0.0, '#6a3e22');
+    g.addColorStop(0.42, '#9c643a');
+    g.addColorStop(0.72, '#c89764');
+    g.addColorStop(1.0, '#efe1cc');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Subtle soft fur strokes
+    for (let i = 0; i < 320; i++) {
+      const x = (i * 43) % 256;
+      const y = (i * 67) % 256;
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(255, 232, 195, 0.16)' : 'rgba(65, 32, 14, 0.14)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 9, y + 3);
+      ctx.stroke();
+    }
+    reindeerFur.update();
+  }
+
+  // 17. Backlit Filipino Capiz-Shell Golden Parol Mosaic Texture!
+  const parolCapiz = track(new DynamicTexture('parolCapizTex', 256, scene, true));
+  {
+    const ctx = parolCapiz.getContext();
+    const g = ctx.createRadialGradient(128, 128, 10, 128, 128, 128);
+    g.addColorStop(0, '#fffdf0');
+    g.addColorStop(0.35, '#ffe066');
+    g.addColorStop(0.75, '#ff9d1c');
+    g.addColorStop(1, '#d94814');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+
+    ctx.strokeStyle = 'rgba(255, 250, 220, 0.72)';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(128, 128);
+      ctx.lineTo(128 + Math.cos(ang) * 128, 128 + Math.sin(ang) * 128);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(128, 128, 52, 0, Math.PI * 2);
+    ctx.stroke();
+    parolCapiz.update();
+  }
+
+  // 18. Soft Vertical-Fade Chimney Beam & Particle Textures
   const beaconBeam = track(new DynamicTexture('beaconBeamTex', { width: 64, height: 256 }, scene, false));
   {
     const ctx = beaconBeam.getContext();
     ctx.clearRect(0, 0, 64, 256);
     const g = ctx.createLinearGradient(0, 0, 0, 256);
     g.addColorStop(0.0, 'rgba(255, 255, 255, 0)');
-    g.addColorStop(0.35, 'rgba(255, 255, 255, 0.14)');
-    g.addColorStop(0.75, 'rgba(255, 255, 255, 0.45)');
-    g.addColorStop(0.95, 'rgba(255, 255, 255, 0.85)');
+    g.addColorStop(0.45, 'rgba(255, 255, 255, 0.12)');
+    g.addColorStop(0.82, 'rgba(255, 255, 255, 0.42)');
     g.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 256);
@@ -424,7 +814,6 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     beaconBeam.update();
   }
 
-  // 12. Soft Feathery Snow, Sparkle Star & Smoke Particle Textures
   const softSnow = track(new DynamicTexture('softSnowTex', 64, scene, false));
   {
     const ctx = softSnow.getContext();
@@ -450,8 +839,7 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     g.addColorStop(1, 'rgba(255, 160, 30, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
-    // Crisp 4-point star flare
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
     ctx.beginPath();
     ctx.moveTo(32, 4);
     ctx.lineTo(35, 29);
@@ -472,8 +860,8 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     const ctx = softSmoke.getContext();
     ctx.clearRect(0, 0, 64, 64);
     const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
-    g.addColorStop(0, 'rgba(215, 226, 245, 0.55)');
-    g.addColorStop(0.6, 'rgba(165, 184, 215, 0.22)');
+    g.addColorStop(0, 'rgba(220, 232, 248, 0.58)');
+    g.addColorStop(0.6, 'rgba(165, 184, 215, 0.24)');
     g.addColorStop(1, 'rgba(130, 150, 185, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
@@ -482,23 +870,33 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
   }
 
   return {
+    environmentCube,
     skyDome,
     moon,
     moonHalo,
     auroraCurtain,
+    twilightCloud,
+    stardustRibbon,
     snowDiffuse,
     snowBump,
+    cobblePath,
     iceDiffuse,
     cottageWall,
     cottageEmissive,
     cottageRoof,
     chimneyBrick,
     mountainRock,
+    cliffRock,
+    pineNeedle,
+    sleighFiligree,
+    reindeerFur,
+    parolCapiz,
     beaconBeam,
     softSnow,
     softSparkle,
     softSmoke,
     dispose: () => {
+      environmentCube.dispose();
       for (const tex of created) tex.dispose();
     }
   };

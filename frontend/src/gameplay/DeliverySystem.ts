@@ -162,11 +162,11 @@ export class DeliverySystem {
         bestDist = dist;
         bestHouse = h;
       }
-      h.beaconMat.alpha = h.isParolBonus ? 0.58 : 0.42;
+      h.beaconMat.alpha = h.isParolBonus ? 0.44 : 0.28;
     }
     this.lockedHouse = bestHouse;
     if (bestHouse) {
-      bestHouse.beaconMat.alpha = 0.88;
+      bestHouse.beaconMat.alpha = 0.78;
     }
 
     const haloPos = bestHouse ? Vector3.Lerp(sim.landingPoint, bestHouse.chimneyWorldPos, 0.35) : sim.landingPoint;

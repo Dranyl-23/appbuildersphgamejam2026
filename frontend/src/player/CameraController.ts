@@ -48,15 +48,16 @@ export class CameraController {
     let targetFov = 0.94;
 
     if (this.mode === 'MENU_ORBIT') {
-      // Wide cinematic front-right 3/4 hero shot showcasing Santa, Rudolph, full sleigh, Aurora & Snowflake Village!
-      const angle = Math.sin(time * 0.22) * 0.42 + 0.95;
+      // Iconic og-image.jpg composition: shifts Santa, curved gold filigree sleigh, and sweeping stardust ribbon
+      // cleanly into the open center-right sky above the glowing cobblestone Snowflake Village & Golden Parol!
+      const sway = Math.sin(time * 0.24) * 1.8;
       targetPos = new Vector3(
-        sleighPos.x + Math.sin(angle) * 16.5,
-        sleighPos.y + 3.6 + Math.sin(time * 0.5) * 0.6,
-        sleighPos.z + Math.cos(angle) * 16.5 + 3.5
+        sleighPos.x + 12.2 + sway,
+        sleighPos.y + 3.2 + Math.sin(time * 0.5) * 0.55,
+        sleighPos.z - 14.8
       );
-      lookAt = new Vector3(sleighPos.x - 2.6, sleighPos.y + 1.0, sleighPos.z + 3.2);
-      targetFov = 0.85;
+      lookAt = new Vector3(sleighPos.x - 5.8, sleighPos.y + 0.4, sleighPos.z + 15.0);
+      targetFov = 0.9;
     } else if (this.mode === 'WORKSHOP_SHOWCASE') {
       // Heroic close-up 3/4 turntable for inspecting sleigh skins!
       const angle = time * 0.55;

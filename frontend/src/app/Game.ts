@@ -114,21 +114,23 @@ export class Game {
     this.shadowGenerator.bias = 0.0015;
     this.shadowGenerator.normalBias = 0.02;
 
-    // Procedural PBR & Sky Texture Pack (0 KB network cost!)
+    // Procedural PBR & Sky Texture Pack + 360° Aurora/Moonlight IBL Reflection Map!
     this.textures = createProceduralTextures(this.scene);
+    this.scene.environmentTexture = this.textures.environmentCube;
+    this.scene.environmentIntensity = 1.25;
 
     // Restrained Selective GlowLayer for Rudolph's nose, lanterns, Parol stars & Aurora
     this.glowLayer = new GlowLayer('magicGlow', this.scene, {
       mainTextureFixedSize: 256,
       blurKernelSize: 24
     });
-    this.glowLayer.intensity = 0.48;
+    this.glowLayer.intensity = 0.52;
 
     this.village = new SnowflakeVillage(this.scene, this.textures);
     this.sleighRig = buildSleighRig(
       this.scene,
       getSleighById(this.progression.profile.equippedSleigh),
-      this.textures.softSparkle
+      this.textures
     );
     this.sleighRig.setInventoryPreview(['red_star', 'green_ribbon', 'blue_snowflake', 'golden_parol']);
     for (const caster of this.sleighRig.shadowCasters) {
@@ -431,6 +433,7 @@ export class Game {
     this.accountModalUI.close();
     this.state.transition('PLAYING');
     this.runManager.startRun(id);
+    this.sleighRig.resetTrail(this.flight.position);
   }
 
   private togglePause(): void {
