@@ -124,7 +124,7 @@ export const SKILL_TREE_NODES: SkillNodeDefinition[] = [
     costCoins: 420,
     requires: ['precision_ballistics', 'parol_blessing', 'reinforced_runners'],
     x: 50,
-    y: 14,
+    y: 16,
     summary: 'Crown the tree! Reaching 3x combo ignites an Aurora Aura.',
     effectText: '+25% all delivery score at 3x+ combo & faster Shield recharge'
   }

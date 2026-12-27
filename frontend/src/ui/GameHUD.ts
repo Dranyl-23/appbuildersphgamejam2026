@@ -1,5 +1,6 @@
 import type { HudSnapshot } from '../core/EventBus';
-import { GIFTS, giftMatchesRequest } from '../data/gifts';
+import { GIFTS, giftMatchesRequest, type GiftKind } from '../data/gifts';
+import { icon, panelFiligreeCorners, type IconName } from './icons';
 
 export interface HudActions {
   onPause: () => void;
@@ -10,20 +11,30 @@ export interface HudActions {
   onTriggerShield: () => void;
 }
 
+const GIFT_ICONS: Record<GiftKind, IconName> = {
+  red_star: 'star',
+  green_ribbon: 'ribbon',
+  blue_snowflake: 'snowflake',
+  golden_parol: 'parol'
+};
+
 export class GameHUD {
   readonly element: HTMLDivElement;
   private readonly scoreEl: HTMLElement;
   private readonly comboEl: HTMLElement;
   private readonly goalEl: HTMLElement;
+  private readonly timerWrapEl: HTMLElement;
   private readonly timerEl: HTMLElement;
   private readonly heartsEl: HTMLElement;
   private readonly windEl: HTMLElement;
   private readonly krampusAlertEl: HTMLElement;
+  private readonly krampusAlertTextEl: HTMLElement;
   private readonly lockPillEl: HTMLElement;
   private readonly giftRackEl: HTMLElement;
   private readonly boostFillEl: HTMLElement;
   private readonly shieldFillEl: HTMLElement;
   private readonly shieldLabelEl: HTMLElement;
+  private readonly shieldCardEl: HTMLElement;
   private readonly toastFeedEl: HTMLElement;
   private readonly pauseOverlayEl: HTMLElement;
   private readonly fxBlizzardEl: HTMLElement;
@@ -44,59 +55,87 @@ export class GameHUD {
       <div class="fx-vignette aurora-combo" id="fx-combo"></div>
 
       <div class="hud-top">
-        <div class="hud-cluster">
-          <div class="hud-pill glass">
+        <div class="hud-telemetry-card velvet-bar">
+          <div class="hud-score-block">
+            <span class="hud-score-label">Score</span>
             <span class="hud-score" id="hud-score">0</span>
             <span class="combo-badge" id="hud-combo" style="display:none;">1.5x</span>
           </div>
-          <div class="hud-pill glass" id="hud-goal">🎁 0 / 6</div>
-          <div class="hud-pill glass" id="hud-timer">⏱ 90s</div>
+          <span class="strip-sep" aria-hidden="true"></span>
+          <span class="hud-metric-inline" title="Deliveries">
+            ${icon('gift', 16)}
+            <span id="hud-goal">0 / 6</span>
+          </span>
+          <span class="strip-sep" aria-hidden="true"></span>
+          <span class="hud-metric-inline" id="hud-timer-wrap" title="Time">
+            ${icon('clock', 15)}
+            <span id="hud-timer">90s</span>
+          </span>
         </div>
 
-        <div class="hud-cluster">
-          <div class="hud-pill glass" id="hud-wind">🍃 Calm</div>
-          <div class="hud-pill glass" id="hud-hearts">❤️❤️❤️</div>
-          <button class="btn btn-sm glass" id="hud-pause-btn">⏸ Pause</button>
+        <div class="hud-telemetry-card velvet-bar">
+          <span class="hud-metric-inline" title="Wind & Weather">
+            ${icon('wind', 15)}
+            <span id="hud-wind">Calm</span>
+          </span>
+          <span class="strip-sep" aria-hidden="true"></span>
+          <div class="hud-hearts-row" id="hud-hearts" aria-label="Sleigh Integrity"></div>
+          <span class="strip-sep" aria-hidden="true"></span>
+          <button class="util-btn" id="hud-pause-btn" aria-label="Pause Flight">
+            ${icon('pause', 14)}
+            <span class="util-label">Pause</span>
+          </button>
         </div>
       </div>
 
-      <div class="krampus-alert-bar" id="hud-krampus-alert">
-        ⚠ KRAMPUS HUNTING — PRESS [E] SNOW SHIELD TO BANISH!
+      <div class="krampus-alert-bar" id="hud-krampus-alert" role="alert">
+        ${icon('krampus', 18)}
+        <span id="hud-krampus-text">KRAMPUS HUNTING — FIRE SNOW SHIELD [E] TO BANISH</span>
       </div>
 
-      <div class="toast-feed" id="hud-toasts"></div>
+      <div class="toast-feed" id="hud-toasts" aria-live="polite"></div>
 
       <div class="target-lock-pill" id="hud-target-lock"></div>
 
       <div class="controls-hint" id="hud-controls-hint">
-        WASD / Arrows: Fly • Space / Click: Drop Gift • Shift: Boost • E / Right-Click: Snow Shield Pulse
+        WASD / Arrows: Fly · Space / Click: Drop · Shift: Boost · E / Right-Click: Snow Shield
       </div>
 
       <div class="hud-bottom">
-        <div class="gift-rack glass" id="hud-gift-rack"></div>
+        <div class="gift-rack velvet-bar" id="hud-gift-rack" role="group" aria-label="Sleigh Gift Cargo"></div>
         <div class="ability-bar">
-          <div class="ability-pill glass">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:0.74rem;font-weight:800;">
-              <span>🔥 BOOST</span><span class="keycap-badge" style="color:#7ce8ff;">SHIFT</span>
+          <div class="ability-pill velvet-bar">
+            <div class="ability-head">
+              <span class="ability-title">${icon('flame', 14)} BOOST</span>
+              <span class="keycap-badge">SHIFT</span>
             </div>
-            <div class="ability-meter"><div class="ability-meter-fill" id="hud-boost-fill" style="width:100%"></div></div>
-          </div>
-          <div class="ability-pill glass" id="hud-shield-btn">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:0.74rem;font-weight:800;">
-              <span id="hud-shield-label">🛡️ READY</span><span class="keycap-badge" style="color:#ffe28a;">E</span>
+            <div class="ability-meter">
+              <div class="ability-meter-fill" id="hud-boost-fill" style="width:100%"></div>
             </div>
-            <div class="ability-meter"><div class="ability-meter-fill" id="hud-shield-fill" style="width:100%;background:linear-gradient(90deg,#38c8ff,#ffbe3b);"></div></div>
           </div>
+          <button class="ability-pill velvet-bar" id="hud-shield-btn" type="button" aria-label="Trigger Snow Shield Pulse">
+            <div class="ability-head">
+              <span class="ability-title" id="hud-shield-label">${icon('shield', 14)} READY</span>
+              <span class="keycap-badge">E</span>
+            </div>
+            <div class="ability-meter">
+              <div class="ability-meter-fill shield" id="hud-shield-fill" style="width:100%"></div>
+            </div>
+          </button>
         </div>
       </div>
 
       <div class="screen-overlay" id="hud-pause-overlay" style="display:none;z-index:40;">
-        <div class="panel-shell glass-gold" style="max-width:380px;text-align:center;">
-          <h2 class="panel-title">⏸ Flight Paused</h2>
-          <div style="display:flex;flex-direction:column;gap:10px;">
-            <button class="btn btn-primary" data-pause="resume">▶ Resume Delivery</button>
-            <button class="btn btn-gold" data-pause="restart">↻ Restart Mission</button>
-            <button class="btn" data-pause="menu">🏠 Return to Main Menu</button>
+        <div class="panel-shell folio-panel" style="max-width:380px;text-align:center;">
+          ${panelFiligreeCorners()}
+          <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+            <div class="panel-eyebrow">Sleigh Autopilot Engaged</div>
+            <h2 class="panel-title">${icon('pause', 20)} Flight Paused</h2>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;margin-top:4px;">
+            <button class="btn btn-crimson" data-pause="resume">${icon('play', 15)} Resume Delivery</button>
+            <button class="btn btn-brass" data-pause="restart">${icon('restart', 15)} Restart Mission</button>
+            <button class="btn btn-ghost" data-pause="menu">${icon('home', 15)} Return to Main Menu</button>
           </div>
         </div>
       </div>
@@ -105,15 +144,18 @@ export class GameHUD {
     this.scoreEl = this.element.querySelector('#hud-score')!;
     this.comboEl = this.element.querySelector('#hud-combo')!;
     this.goalEl = this.element.querySelector('#hud-goal')!;
+    this.timerWrapEl = this.element.querySelector('#hud-timer-wrap')!;
     this.timerEl = this.element.querySelector('#hud-timer')!;
     this.heartsEl = this.element.querySelector('#hud-hearts')!;
     this.windEl = this.element.querySelector('#hud-wind')!;
     this.krampusAlertEl = this.element.querySelector('#hud-krampus-alert')!;
+    this.krampusAlertTextEl = this.element.querySelector('#hud-krampus-text')!;
     this.lockPillEl = this.element.querySelector('#hud-target-lock')!;
     this.giftRackEl = this.element.querySelector('#hud-gift-rack')!;
     this.boostFillEl = this.element.querySelector('#hud-boost-fill')!;
     this.shieldFillEl = this.element.querySelector('#hud-shield-fill')!;
     this.shieldLabelEl = this.element.querySelector('#hud-shield-label')!;
+    this.shieldCardEl = this.element.querySelector('#hud-shield-btn')!;
     this.toastFeedEl = this.element.querySelector('#hud-toasts')!;
     this.pauseOverlayEl = this.element.querySelector('#hud-pause-overlay')!;
     this.fxBlizzardEl = this.element.querySelector('#fx-blizzard')!;
@@ -123,7 +165,7 @@ export class GameHUD {
     this.onboardingHintEl = this.element.querySelector('#hud-controls-hint')!;
 
     this.element.querySelector('#hud-pause-btn')?.addEventListener('click', () => this.actions.onPause());
-    this.element.querySelector('#hud-shield-btn')?.addEventListener('click', () => this.actions.onTriggerShield());
+    this.shieldCardEl.addEventListener('click', () => this.actions.onTriggerShield());
     this.element.querySelector('[data-pause="resume"]')?.addEventListener('click', () => this.actions.onResume());
     this.element.querySelector('[data-pause="restart"]')?.addEventListener('click', () => this.actions.onRestart());
     this.element.querySelector('[data-pause="menu"]')?.addEventListener('click', () => this.actions.onQuitToMenu());
@@ -164,27 +206,35 @@ export class GameHUD {
 
     if (snap.comboMult > 1) {
       this.comboEl.style.display = 'inline-block';
-      this.comboEl.textContent = `${snap.combo} STREAK • ${snap.comboMult}x`;
+      this.comboEl.textContent = `${snap.combo}x · ${snap.comboMult}x`;
     } else {
       this.comboEl.style.display = 'none';
     }
 
     this.goalEl.textContent = snap.isEndless
-      ? `🎁 ${snap.deliveries} Delivered`
-      : `🎁 ${snap.deliveries} / ${snap.targetDeliveries}`;
+      ? `${snap.deliveries}`
+      : `${snap.deliveries} / ${snap.targetDeliveries}`;
 
-    this.timerEl.textContent = snap.isEndless
-      ? `⏱ ${Math.floor(snap.elapsedSec)}s`
-      : `⏱ ${Math.ceil(snap.timeRemainingSec)}s`;
+    const secs = snap.isEndless ? Math.floor(snap.elapsedSec) : Math.ceil(snap.timeRemainingSec);
+    this.timerEl.textContent = `${secs}s`;
+    this.timerWrapEl.classList.toggle('urgent', !snap.isEndless && secs <= 15);
 
-    this.heartsEl.textContent = '❤️'.repeat(snap.hearts) + '🖤'.repeat(Math.max(0, snap.maxHearts - snap.hearts));
+    const heartsMarkup: string[] = [];
+    for (let i = 0; i < snap.maxHearts; i++) {
+      heartsMarkup.push(
+        i < snap.hearts
+          ? `<span class="heart-full">${icon('heart', 16)}</span>`
+          : `<span class="heart-lost">${icon('heartEmpty', 16)}</span>`
+      );
+    }
+    this.heartsEl.innerHTML = heartsMarkup.join('');
 
     const windAbs = Math.abs(snap.windX);
     if (windAbs < 1.2) {
-      this.windEl.textContent = `✨ ${snap.weatherLabel}`;
+      this.windEl.textContent = snap.weatherLabel;
     } else {
       const arrow = snap.windX > 0 ? '→' : '←';
-      this.windEl.textContent = `💨 ${arrow} ${windAbs.toFixed(0)} ${snap.weatherLabel}`;
+      this.windEl.textContent = `${arrow} ${windAbs.toFixed(0)} ${snap.weatherLabel}`;
     }
 
     // Atmospheric screen vignettes
@@ -193,50 +243,51 @@ export class GameHUD {
     this.fxBoostEl.classList.toggle('active', snap.boostActive);
     this.fxComboEl.classList.toggle('active', snap.comboMult >= 3.0);
 
-    // Friendly onboarding tip until first delivery in mission
     this.onboardingHintEl.textContent =
       snap.deliveries === 0
-        ? '🎯 Steer the glowing Drop Halo onto a chimney beacon, then press SPACE or CLICK to drop!'
-        : 'WASD / Arrows: Fly • Space / Click: Drop Gift • Shift: Boost • E / Right-Click: Snow Shield Pulse';
+        ? 'Align the golden Drop Halo over a chimney beacon, then press SPACE or CLICK to drop!'
+        : 'WASD / Arrows: Fly · Space / Click: Drop Gift · Shift: Boost · E / Right-Click: Snow Shield';
 
-    // Chimney Lock-On Pill right above the gift rack!
+    // Chimney Lock-On Reticle Banner
     if (snap.lockedTargetKind) {
       const targetDef = GIFTS[snap.lockedTargetKind];
       const activeGift = snap.inventory[snap.selectedSlot];
       const isMatch = Boolean(activeGift && giftMatchesRequest(activeGift, snap.lockedTargetKind));
       this.lockPillEl.className = `target-lock-pill visible ${isMatch ? 'match' : 'mismatch'}`;
       if (snap.lockedTargetIsParol && isMatch) {
-        this.lockPillEl.textContent = '✦ NOCHE BUENA PAROL 2X — DROP NOW!';
+        this.lockPillEl.innerHTML = `${icon('parol', 16)} NOCHE BUENA PAROL 2X — DROP NOW`;
       } else if (isMatch) {
-        this.lockPillEl.textContent = `🎯 LOCKED: ${targetDef.symbol} ${targetDef.name.toUpperCase()} — DROP NOW!`;
+        this.lockPillEl.innerHTML = `${icon('target', 16)} LOCKED: ${targetDef.name.toUpperCase()} — DROP NOW`;
       } else {
-        this.lockPillEl.textContent = `Needs ${targetDef.symbol} ${targetDef.name} (Fly through a Gift Gate!)`;
+        this.lockPillEl.innerHTML = `${icon(GIFT_ICONS[snap.lockedTargetKind], 15)} Needs ${targetDef.name} — Fly through a Gift Gate`;
       }
     } else {
       this.lockPillEl.className = 'target-lock-pill';
     }
 
-    // Krampus banner
+    // Krampus Threat Banner
     if (snap.krampusState === 'foreshadow' || snap.krampusState === 'warning' || snap.krampusState === 'chasing') {
       this.krampusAlertEl.classList.add('visible');
-      this.krampusAlertEl.textContent = snap.canBanishKrampus
-        ? '⚡ KRAMPUS IN RANGE — FIRE SNOW SHIELD [E] TO BANISH (+1,500)!'
-        : '⚠ KRAMPUS STALKING — DODGE SHADOW ORBS & CHARGE SHIELD!';
+      this.krampusAlertTextEl.textContent = snap.canBanishKrampus
+        ? 'KRAMPUS IN RANGE — FIRE SNOW SHIELD [E] TO BANISH (+1,500)'
+        : 'KRAMPUS STALKING — DODGE SHADOW ORBS & CHARGE SHIELD';
     } else {
       this.krampusAlertEl.classList.remove('visible');
     }
 
     this.boostFillEl.style.width = `${Math.round(snap.boostCharge * 100)}%`;
     const shieldReadyRatio = 1 - snap.shieldCooldownRatio;
+    const shieldReady = snap.shieldCooldownRatio <= 0.01;
     this.shieldFillEl.style.width = `${Math.round(shieldReadyRatio * 100)}%`;
-    this.shieldLabelEl.textContent = snap.shieldActive
-      ? '🛡️ ACTIVE!'
-      : snap.shieldCooldownRatio <= 0.01
-        ? '🛡️ READY'
-        : '🛡️ CHARGING';
+    this.shieldCardEl.classList.toggle('ready', shieldReady || snap.shieldActive);
+    this.shieldLabelEl.innerHTML = snap.shieldActive
+      ? `${icon('shield', 14)} ACTIVE`
+      : shieldReady
+        ? `${icon('shield', 14)} READY`
+        : `${icon('shield', 14)} CHARGING`;
 
     if (snap.inventory.length === 0) {
-      this.giftRackEl.innerHTML = `<div style="padding:6px 12px;font-size:0.8rem;color:#ff99a4;font-weight:700;">Empty! Fly through a Gift Gate!</div>`;
+      this.giftRackEl.innerHTML = `<div style="padding:6px 14px;font-size:0.8rem;color:#ffb3c1;font-weight:700;">Cargo Empty — Fly through a Gift Gate</div>`;
     } else {
       this.giftRackEl.innerHTML = snap.inventory
         .map((kind, idx) => {
@@ -246,10 +297,12 @@ export class GameHUD {
             <button
               class="gift-slot ${isSel ? 'selected' : ''}"
               data-slot="${idx}"
-              style="background:linear-gradient(155deg,${def.hex}dd,${def.hex}55);"
+              style="background:linear-gradient(155deg,${def.hex}dd,${def.hex}66);"
               title="${def.name}"
+              aria-label="Select ${def.name} in slot ${idx + 1}"
             >
-              <span>${def.symbol}</span>
+              <span class="gift-slot-num">${idx + 1}</span>
+              ${icon(GIFT_ICONS[kind], 19)}
               <span class="gift-slot-label">${def.shortLabel}</span>
             </button>
           `;

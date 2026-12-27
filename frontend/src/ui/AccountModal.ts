@@ -1,5 +1,6 @@
 import type { ProgressionStore } from '../progression/ProgressionStore';
 import type { CloudAuthService } from '../services/CloudAuthService';
+import { icon, panelFiligreeCorners } from './icons';
 
 /**
  * Optional Laravel Sanctum Cloud Save & Guest-Migration Modal.
@@ -39,29 +40,33 @@ export class AccountModalUI {
     if (loggedIn) {
       this.element.innerHTML = `
         <div class="screen-overlay">
-          <div class="panel-shell glass-gold" style="max-width:460px;">
+          <div class="panel-shell folio-panel" style="max-width:460px;">
+            ${panelFiligreeCorners()}
             <div class="panel-header">
-              <h2 class="panel-title">☁️ Cloud Save Active</h2>
-              <button class="btn btn-sm" data-act="close">✕</button>
+              <div>
+                <div class="panel-eyebrow">Laravel Sanctum Ledger</div>
+                <h2 class="panel-title">${icon('cloudCheck', 21)} Cloud Save Active</h2>
+              </div>
+              <button class="btn btn-ghost btn-icon-only" data-act="close" aria-label="Close Cloud Save">${icon('close', 16)}</button>
             </div>
 
-            <div style="padding:14px;border-radius:14px;background:rgba(56,242,212,0.1);border:1px solid rgba(56,242,212,0.34);font-size:0.86rem;line-height:1.5;">
-              Signed in via <strong>Laravel Sanctum</strong> as <strong style="color:#ffe28a;">${escapeHtml(p.callsign)}</strong>.<br/>
-              Runs, Christmas Skill Tree unlocks, Sleighs, and Bounties sync automatically to the server-authoritative coin ledger.
+            <div class="status-banner aurora">
+              Signed in as <strong style="color:var(--brass-bright);">${escapeHtml(p.callsign)}</strong>.<br/>
+              Runs, Skill Tree ornaments, Sleighs, and Bounties sync automatically to the verified coin ledger.
             </div>
 
             <div class="results-stats">
               <div class="result-metric"><div class="label">Santa Level</div><div class="val">Lv.${p.level}</div></div>
-              <div class="result-metric"><div class="label">Workshop Coins</div><div class="val">🪙 ${p.coins}</div></div>
-              <div class="result-metric"><div class="label">Stars Earned</div><div class="val">⭐ ${this.progression.getTotalStars()}/9</div></div>
-              <div class="result-metric"><div class="label">Ornaments Lit</div><div class="val">🎄 ${p.unlockedSkills.length}/8</div></div>
+              <div class="result-metric"><div class="label">Workshop Coins</div><div class="val">${icon('coin', 16)} ${p.coins}</div></div>
+              <div class="result-metric"><div class="label">Stars Earned</div><div class="val">${icon('star', 16)} ${this.progression.getTotalStars()}/9</div></div>
+              <div class="result-metric"><div class="label">Ornaments Lit</div><div class="val">${icon('tree', 16)} ${p.unlockedSkills.length}/8</div></div>
             </div>
 
-            ${this.statusMsg ? `<div style="font-size:0.82rem;color:#7ce8ff;">${escapeHtml(this.statusMsg)}</div>` : ''}
+            ${this.statusMsg ? `<div style="font-size:0.82rem;color:var(--aurora-bright);">${escapeHtml(this.statusMsg)}</div>` : ''}
 
             <div style="display:flex;gap:10px;">
-              <button class="btn btn-aurora" style="flex:1;" data-act="sync" ${this.busy ? 'disabled' : ''}>🔄 Refresh Cloud Save</button>
-              <button class="btn" data-act="logout" ${this.busy ? 'disabled' : ''}>Sign Out</button>
+              <button class="btn btn-aurora" style="flex:1;" data-act="sync" ${this.busy ? 'disabled' : ''}>${icon('sync', 15)} Refresh Save</button>
+              <button class="btn btn-ghost" data-act="logout" ${this.busy ? 'disabled' : ''}>Sign Out</button>
             </div>
           </div>
         </div>
@@ -99,44 +104,57 @@ export class AccountModalUI {
 
     this.element.innerHTML = `
       <div class="screen-overlay">
-        <div class="panel-shell glass-gold" style="max-width:460px;">
+        <div class="panel-shell folio-panel" style="max-width:460px;">
+          ${panelFiligreeCorners()}
           <div class="panel-header">
-            <h2 class="panel-title">☁️ Optional Cloud Save</h2>
-            <button class="btn btn-sm" data-act="close">✕</button>
+            <div>
+              <div class="panel-eyebrow">Cross-Device Sync</div>
+              <h2 class="panel-title">${icon('cloud', 21)} Optional Cloud Save</h2>
+            </div>
+            <button class="btn btn-ghost btn-icon-only" data-act="close" aria-label="Close Cloud Save">${icon('close', 16)}</button>
           </div>
 
-          <div style="font-size:0.82rem;color:#cbd8f0;line-height:1.45;">
-            Guests can play everything <strong>100% free</strong> without an account. Link a free <strong>Laravel Cloud Account</strong> anytime to keep your Stars, Coins, Ornaments, and Sleighs across devices!
+          <div style="font-size:0.83rem;color:var(--text-frost);line-height:1.5;">
+            Guests play everything <strong>100% free</strong> without an account. Link a free Laravel Cloud Account anytime to keep Stars, Coins, Ornaments, and Sleighs across devices.
           </div>
 
           ${
             !remoteReady
-              ? `<div style="padding:10px 12px;border-radius:10px;background:rgba(255,190,59,0.12);border:1px solid rgba(255,190,59,0.4);font-size:0.78rem;color:#ffe28a;">
+              ? `<div class="status-banner brass">
                   Offline Guest Mode — set <code>VITE_API_BASE_URL</code> to connect your Laravel PHP server.
                 </div>`
               : ''
           }
 
-          <div style="display:flex;gap:8px;">
-            <button class="btn btn-sm ${isReg ? 'btn-gold' : ''}" style="flex:1;" data-tab="register">Create Account &amp; Migrate Guest</button>
-            <button class="btn btn-sm ${!isReg ? 'btn-gold' : ''}" style="flex:1;" data-tab="login">Sign In</button>
+          <div class="tab-switcher" role="tablist">
+            <button type="button" role="tab" aria-selected="${isReg}" class="tab-btn ${isReg ? 'active' : ''}" data-tab="register">Create &amp; Migrate Guest</button>
+            <button type="button" role="tab" aria-selected="${!isReg}" class="tab-btn ${!isReg ? 'active' : ''}" data-tab="login">Sign In</button>
           </div>
 
-          <form id="acct-form" style="display:flex;flex-direction:column;gap:10px;">
+          <form id="acct-form" style="display:flex;flex-direction:column;gap:11px;">
             ${
               isReg
-                ? `<input class="input-field" id="acct-callsign" type="text" maxlength="20" required value="${escapeHtml(p.callsign)}" placeholder="Santa Callsign (2–20 chars)" />`
+                ? `<div class="field-group">
+                    <label class="field-label" for="acct-callsign">Santa Callsign</label>
+                    <input class="input-field" id="acct-callsign" type="text" maxlength="20" required value="${escapeHtml(p.callsign)}" placeholder="2–20 characters" />
+                  </div>`
                 : ''
             }
-            <input class="input-field" id="acct-email" type="email" required placeholder="Email address" />
-            <input class="input-field" id="acct-password" type="password" minlength="8" required placeholder="Password (min 8 chars)" />
+            <div class="field-group">
+              <label class="field-label" for="acct-email">Email Address</label>
+              <input class="input-field" id="acct-email" type="email" required placeholder="santa@northpole.ph" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="acct-password">Password</label>
+              <input class="input-field" id="acct-password" type="password" minlength="8" required placeholder="Minimum 8 characters" />
+            </div>
             ${
               this.statusMsg
-                ? `<div style="font-size:0.8rem;color:#ff99a4;">${escapeHtml(this.statusMsg)}</div>`
+                ? `<div class="status-banner error">${escapeHtml(this.statusMsg)}</div>`
                 : ''
             }
-            <button class="btn btn-primary" type="submit" ${this.busy || !remoteReady ? 'disabled' : ''}>
-              ${this.busy ? 'Connecting...' : isReg ? '✨ Link Guest Progress & Create Account' : '🔑 Sign In & Load Cloud Save'}
+            <button class="btn btn-crimson" type="submit" ${this.busy || !remoteReady ? 'disabled' : ''}>
+              ${this.busy ? 'Connecting...' : isReg ? `${icon('sparkle', 15)} Link Guest Progress & Create Account` : `${icon('key', 15)} Sign In & Load Save`}
             </button>
           </form>
         </div>

@@ -3,6 +3,7 @@ import type { DailyManifest } from '../data/bounties';
 import { computeLevelFromXp, type ProgressionStore } from '../progression/ProgressionStore';
 import type { CloudAuthService } from '../services/CloudAuthService';
 import type { CommunityStats, LeaderboardProvider } from '../services/types';
+import { icon, ornamentDivider } from './icons';
 
 export interface MainMenuActions {
   onQuickPlay: () => void;
@@ -45,7 +46,7 @@ export class MainMenuUI {
       this.communityStats = stats;
       const statsEl = this.element.querySelector('#menu-community-stats');
       if (statsEl) {
-        statsEl.textContent = `Global Live Stats: ${stats.totalDeliveries.toLocaleString()} Gifts Delivered • ${stats.totalKrampusBanishes.toLocaleString()} Krampus Banished`;
+        statsEl.textContent = `Global Live: ${stats.totalDeliveries.toLocaleString()} Gifts Delivered · ${stats.totalKrampusBanishes.toLocaleString()} Krampus Banished`;
       }
     }
   }
@@ -63,73 +64,135 @@ export class MainMenuUI {
     const lv = computeLevelFromXp(p.xp);
     const totalStars = this.progression.getTotalStars();
     const qualityLabel: Record<QualityLevel, string> = {
-      low: 'Low (Fast)',
-      medium: 'Medium',
-      high: 'High'
+      low: 'Fast',
+      medium: 'Balanced',
+      high: 'Ultra'
     };
 
     this.element.innerHTML = `
-      <div class="top-profile-bar">
-        <div class="profile-pill glass">
-          <span class="stat-chip level">🎅 Lv.${lv.level} ${escapeHtml(p.callsign)}</span>
-          <span class="stat-chip coins">🪙 ${p.coins}</span>
-          <span class="stat-chip stars">⭐ ${totalStars}/9</span>
-          <button class="btn btn-sm ${this.auth.isAuthenticated ? 'btn-aurora' : ''}" data-act="account">
-            ${this.auth.isAuthenticated ? '☁️ Synced' : '☁️ Cloud Save'}
+      <div class="menu-stage-scrim" aria-hidden="true"></div>
+
+      <header class="top-profile-bar">
+        <div class="profile-strip velvet-bar">
+          <span class="level-crest">LV.${lv.level}</span>
+          <span class="callsign-label">${escapeHtml(p.callsign)}</span>
+          <span class="strip-sep" aria-hidden="true"></span>
+          <span class="stat-chip coins" title="Workshop Coins">${icon('coin', 15)} ${p.coins}</span>
+          <span class="stat-chip stars" title="Campaign Stars">${icon('star', 14)} ${totalStars}/9</span>
+          <button
+            class="util-btn ${this.auth.isAuthenticated ? 'active' : ''}"
+            data-act="account"
+            aria-label="${this.auth.isAuthenticated ? 'Cloud Save Synced' : 'Open Cloud Save'}"
+          >
+            ${icon(this.auth.isAuthenticated ? 'cloudCheck' : 'cloud', 15)}
+            <span>${this.auth.isAuthenticated ? 'Synced' : 'Cloud Save'}</span>
           </button>
         </div>
-        <div class="profile-pill glass">
-          <button class="btn btn-sm" data-act="mute">${p.muted ? '🔇 Muted' : '🔊 Audio On'}</button>
-          <button class="btn btn-sm" data-act="quality">✨ ${qualityLabel[p.quality]}</button>
-          <button class="btn btn-sm" data-act="shake">${p.reducedShake ? 'Calm Cam' : 'Dynamic Cam'}</button>
+
+        <div class="utility-strip velvet-bar">
+          <button
+            class="util-btn ${p.muted ? '' : 'active'}"
+            data-act="mute"
+            aria-label="${p.muted ? 'Unmute Audio' : 'Mute Audio'}"
+          >
+            ${icon(p.muted ? 'volumeOff' : 'volumeOn', 15)}
+            <span class="util-label">${p.muted ? 'Muted' : 'Sound'}</span>
+          </button>
+          <button
+            class="util-btn"
+            data-act="quality"
+            aria-label="Cycle graphics quality"
+          >
+            ${icon('sparkle', 15)}
+            <span class="util-label">${qualityLabel[p.quality]}</span>
+          </button>
+          <button
+            class="util-btn"
+            data-act="shake"
+            aria-label="Toggle camera motion"
+          >
+            ${icon('camera', 15)}
+            <span class="util-label">${p.reducedShake ? 'Calm Cam' : 'Dynamic'}</span>
+          </button>
         </div>
-      </div>
+      </header>
 
-      <div class="menu-banner-wrap">
-        <div class="menu-banner glass-gold">
-          <div>
-            <h1 class="game-logo">SANTA'S DELIVERY NIGHTMARE 3D</h1>
-            <p class="game-tagline">One night. Endless chaos. Every gift matters.</p>
+      <main class="menu-column" aria-label="Main Menu">
+        <div class="menu-column-inner">
+          <div class="title-crest">
+            <div class="title-kicker">
+              ${icon('parol', 13)}
+              <span>App Builders PH Holiday Jam</span>
+            </div>
+            <p class="title-super">SANTA'S DELIVERY</p>
+            <div class="title-main-row">
+              <h1 class="title-main">NIGHTMARE</h1>
+              <span class="title-3d-seal">3D</span>
+            </div>
+            <p class="title-storyline">One night. Endless chaos. Every gift matters.</p>
           </div>
 
-          <div class="menu-nav">
-            <button class="btn btn-primary" data-act="quickplay">
-              <span>🛷 PLAY NOW</span>
-              <span class="sub">Chapter 1 • Instant Play</span>
+          ${ornamentDivider(true)}
+
+          <button class="hero-play-btn" data-act="quickplay">
+            <span class="hero-play-emblem">${icon('sleigh', 22)}</span>
+            <span class="hero-play-copy">
+              <span class="hero-play-title">PLAY NOW</span>
+              <span class="hero-play-sub">Chapter 1 · Instant Flight</span>
+            </span>
+            <span class="hero-play-arrow">${icon('arrowRight', 20)}</span>
+          </button>
+
+          <div class="menu-mode-grid">
+            <button class="mode-plaque endless" data-act="endless">
+              <div class="mode-plaque-head">
+                <span class="mode-tag">Ranked</span>
+                <span class="mode-icon-badge">${icon('flame', 17)}</span>
+              </div>
+              <div class="mode-plaque-title">ENDLESS</div>
+              <div class="mode-plaque-sub">Global Leaderboard</div>
             </button>
-            <button class="btn btn-gold" data-act="endless">
-              <span>🔥 ENDLESS NIGHTMARE</span>
-              <span class="sub">Global Leaderboard</span>
-            </button>
-            <button class="btn btn-aurora" data-act="daily">
-              <span>🌟 DAILY CHALLENGE</span>
-              <span class="sub">${escapeHtml(this.dailyTitle)}</span>
-            </button>
-            <button class="btn" data-act="campaign">
-              <span>🗺️ CAMPAIGN &amp; BOUNTIES</span>
-              <span class="sub">3 Levels + Daily Quests</span>
-            </button>
-            <button class="btn" data-act="skills">
-              <span>🎄 CHRISTMAS SKILL TREE</span>
-              <span class="sub">${p.unlockedSkills.length}/8 Ornaments</span>
-            </button>
-            <button class="btn" data-act="workshop">
-              <span>🛠️ 3D SLEIGH WORKSHOP</span>
-              <span class="sub">${p.unlockedSleighs.length}/5 Sleighs</span>
+
+            <button class="mode-plaque daily" data-act="daily">
+              <div class="mode-plaque-head">
+                <span class="mode-tag">UTC Daily</span>
+                <span class="mode-icon-badge">${icon('parol', 17)}</span>
+              </div>
+              <div class="mode-plaque-title">CHALLENGE</div>
+              <div class="mode-plaque-sub">${escapeHtml(this.dailyTitle)}</div>
             </button>
           </div>
 
-          <div class="menu-footer-badge">
-            <strong>App Builders PH Holiday Game Jam 2026</strong><br/>
-            100% Free • Catch <strong>✦ Golden Parol</strong> bonus houses for 2x score &amp; fire <strong>🛡️ Snow Shield (E)</strong> to banish Krampus!
-            <div id="menu-community-stats" style="margin-top:5px;color:#38f2d4;font-weight:700;">${
+          <nav class="menu-secondary-list" aria-label="Game Modes and Upgrades">
+            <button class="menu-link-row" data-act="campaign">
+              <span class="menu-link-ico">${icon('compass', 16)}</span>
+              <span class="menu-link-text">Campaign &amp; Bounties</span>
+              <span class="menu-link-meta">3 Levels + Quests ${icon('chevronRight', 14)}</span>
+            </button>
+
+            <button class="menu-link-row" data-act="skills">
+              <span class="menu-link-ico">${icon('tree', 16)}</span>
+              <span class="menu-link-text">Christmas Skill Tree</span>
+              <span class="menu-link-meta">${p.unlockedSkills.length}/8 Lit ${icon('chevronRight', 14)}</span>
+            </button>
+
+            <button class="menu-link-row" data-act="workshop">
+              <span class="menu-link-ico">${icon('wrench', 16)}</span>
+              <span class="menu-link-text">3D Sleigh Workshop</span>
+              <span class="menu-link-meta">${p.unlockedSleighs.length}/5 Sleighs ${icon('chevronRight', 14)}</span>
+            </button>
+          </nav>
+
+          <div class="menu-foot-strip">
+            100% Free · Catch <strong>Golden Parol</strong> cottages for 2x score &amp; pulse <strong>Snow Shield [E]</strong> to banish Krampus.
+            <div id="menu-community-stats" class="menu-community-line">${
               this.communityStats && this.communityStats.totalRuns > 0
-                ? `Global Live Stats: ${this.communityStats.totalDeliveries.toLocaleString()} Gifts Delivered • ${this.communityStats.totalKrampusBanishes.toLocaleString()} Krampus Banished`
+                ? `Global Live: ${this.communityStats.totalDeliveries.toLocaleString()} Gifts Delivered · ${this.communityStats.totalKrampusBanishes.toLocaleString()} Krampus Banished`
                 : ''
             }</div>
           </div>
         </div>
-      </div>
+      </main>
     `;
 
     this.element.querySelector('[data-act="quickplay"]')?.addEventListener('click', () => this.actions.onQuickPlay());

@@ -1,4 +1,5 @@
 import type { HudSnapshot } from '../core/EventBus';
+import { icon } from './icons';
 
 export interface MobileTouchState {
   steerX: number;
@@ -7,9 +8,8 @@ export interface MobileTouchState {
 }
 
 /**
- * Responsive mobile touch joystick + ergonomic Boost, Snow Shield, and pulsing Gold DROP GIFT button.
- * Automatically shown on coarse-pointer / touch devices so App Builders PH members playing inside
- * Facebook's mobile in-app browser get silky one-thumb steering & tapping!
+ * Responsive mobile touch joystick + ergonomic brass-rimmed Boost, Snow Shield,
+ * and pulsing Gold DROP GIFT controls for touch devices & mobile browsers.
  */
 export class MobileControlsUI {
   readonly element: HTMLDivElement;
@@ -33,16 +33,22 @@ export class MobileControlsUI {
     this.element.className = 'mobile-controls';
 
     this.element.innerHTML = `
-      <div class="touch-joystick-zone" id="mc-joy-zone">
+      <div class="touch-joystick-zone" id="mc-joy-zone" aria-label="Sleigh Steering Joystick">
         <div class="touch-joystick-knob" id="mc-joy-knob"></div>
       </div>
 
       <div class="touch-actions">
         <div class="touch-action-row">
-          <button class="touch-btn" id="mc-boost">🔥<span>BOOST</span></button>
-          <button class="touch-btn" id="mc-shield">🛡️<span>SHIELD</span></button>
+          <button class="touch-btn" id="mc-boost" aria-label="Hold to Boost">
+            ${icon('flame', 20)}<span>BOOST</span>
+          </button>
+          <button class="touch-btn" id="mc-shield" aria-label="Trigger Snow Shield">
+            ${icon('shield', 20)}<span>SHIELD</span>
+          </button>
         </div>
-        <button class="touch-btn touch-btn-drop" id="mc-drop">🎁<span>DROP</span></button>
+        <button class="touch-btn touch-btn-drop" id="mc-drop" aria-label="Drop Gift">
+          ${icon('gift', 24)}<span>DROP</span>
+        </button>
       </div>
     `;
 
@@ -134,11 +140,13 @@ export class MobileControlsUI {
   updateFromHud(snap: HudSnapshot): void {
     if (snap.lockedTargetKind) {
       this.dropBtn.classList.add('locked-gold');
-      this.dropBtn.innerHTML = snap.lockedTargetIsParol ? '✦<span>PAROL!</span>' : '★<span>DROP!</span>';
+      this.dropBtn.innerHTML = snap.lockedTargetIsParol
+        ? `${icon('parol', 24)}<span>PAROL!</span>`
+        : `${icon('target', 24)}<span>DROP!</span>`;
     } else {
       this.dropBtn.classList.remove('locked-gold');
-      this.dropBtn.innerHTML = '🎁<span>DROP</span>';
+      this.dropBtn.innerHTML = `${icon('gift', 24)}<span>DROP</span>`;
     }
-    this.shieldBtn.style.opacity = snap.shieldCooldownRatio <= 0.01 ? '1' : '0.5';
+    this.shieldBtn.style.opacity = snap.shieldCooldownRatio <= 0.01 ? '1' : '0.48';
   }
 }

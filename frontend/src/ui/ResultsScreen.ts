@@ -3,6 +3,7 @@ import type { RunSummary } from '../core/EventBus';
 import { getMissionById, type MissionId } from '../data/missions';
 import type { ProgressionStore } from '../progression/ProgressionStore';
 import type { LeaderboardProvider } from '../services/types';
+import { icon, panelFiligreeCorners } from './icons';
 import { buildCopyScoreText, downloadShareableScoreCard } from './ScoreCardGenerator';
 
 export interface ResultsActions {
@@ -44,75 +45,105 @@ export class ResultsScreenUI {
     if (!summary) return;
     const p = this.progression.profile;
     const mission = getMissionById(summary.missionId);
-    const starsHtml = '★'.repeat(summary.starsEarned) + '☆'.repeat(3 - summary.starsEarned);
+    const starsMarkup = [0, 1, 2]
+      .map((i) =>
+        i < summary.starsEarned
+          ? `<span style="color:var(--brass-light);filter:drop-shadow(0 0 8px rgba(242,207,126,0.65));">${icon('star', 28)}</span>`
+          : `<span style="color:rgba(212,157,61,0.28);">${icon('starOutline', 28)}</span>`
+      )
+      .join('');
+
     const headline = mission.isEndless
-      ? '🔥 Endless Nightmare Report'
+      ? 'Endless Nightmare Report'
       : summary.victory
-        ? '🎉 Night Saved!'
-        : '❄️ Dawn Broke Too Soon';
+        ? 'Christmas Eve Saved'
+        : 'Dawn Broke Too Soon';
 
     this.element.innerHTML = `
       <div class="screen-overlay">
-        <div class="panel-shell glass-gold">
+        <div class="panel-shell folio-panel">
+          ${panelFiligreeCorners()}
           <div class="panel-header">
             <div>
-              <div style="font-size:0.78rem;color:#7ce8ff;font-weight:700;">${mission.title}</div>
-              <h2 class="panel-title">${headline}</h2>
+              <div class="panel-eyebrow">${escapeHtml(mission.title)}</div>
+              <h2 class="panel-title">
+                ${icon(mission.isEndless ? 'flame' : summary.victory ? 'trophy' : 'clock', 22)}
+                ${headline}
+              </h2>
             </div>
-            <div style="font-size:2rem;color:#ffbe3b;letter-spacing:4px;">${starsHtml}</div>
+            <div style="display:flex;align-items:center;gap:6px;" aria-label="${summary.starsEarned} of 3 stars">
+              ${starsMarkup}
+            </div>
           </div>
 
           <div class="results-grid">
             <div style="display:flex;flex-direction:column;gap:12px;">
-              <div style="padding:14px 16px;border-radius:16px;background:rgba(255,190,59,0.12);border:1px solid rgba(255,190,59,0.45);display:flex;align-items:baseline;justify-content:space-between;">
+              <div class="score-hero-card">
                 <div>
-                  <div style="font-size:0.76rem;color:#ffe28a;font-weight:700;">FINAL SCORE ${summary.isNewBest ? '• NEW BEST!' : ''}</div>
-                  <div style="font-size:2.1rem;font-weight:900;color:#ffbe3b;">${summary.score.toLocaleString()}</div>
+                  <div style="font-size:0.7rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--brass-light);font-weight:800;">
+                    Final Score ${summary.isNewBest ? '· New Best' : ''}
+                  </div>
+                  <div class="score-hero-value">${summary.score.toLocaleString()}</div>
                 </div>
-                <div style="text-align:right;font-size:0.84rem;">
-                  <div style="color:#ffbe3b;font-weight:800;">+🪙 ${summary.coinsEarned} Coins</div>
-                  <div style="color:#38f2d4;font-weight:700;">+${summary.xpEarned} XP ${summary.leveledUp ? `(LEVEL UP → Lv.${summary.newLevel}!)` : ''}</div>
+                <div style="text-align:right;font-size:0.84rem;display:flex;flex-direction:column;gap:4px;">
+                  <span class="stat-chip coins" style="justify-content:flex-end;">+${icon('coin', 14)} ${summary.coinsEarned} Coins</span>
+                  <span class="stat-chip aurora" style="justify-content:flex-end;">+${summary.xpEarned} XP ${summary.leveledUp ? `(Lv.${summary.newLevel}!)` : ''}</span>
                 </div>
               </div>
 
               <div class="results-stats">
-                <div class="result-metric"><div class="label">Deliveries</div><div class="val">🎁 ${summary.deliveries}</div></div>
-                <div class="result-metric"><div class="label">Perfect Drops</div><div class="val">★ ${summary.perfects}</div></div>
-                <div class="result-metric"><div class="label">Max Combo</div><div class="val">🔥 ${summary.maxCombo}</div></div>
-                <div class="result-metric"><div class="label">Parol 2x / Krampus</div><div class="val">✦ ${summary.parolDeliveries} / ⚡ ${summary.krampusBanishes}</div></div>
+                <div class="result-metric">
+                  <div class="label">Deliveries</div>
+                  <div class="val">${icon('gift', 17)} ${summary.deliveries}</div>
+                </div>
+                <div class="result-metric">
+                  <div class="label">Perfect Drops</div>
+                  <div class="val">${icon('star', 17)} ${summary.perfects}</div>
+                </div>
+                <div class="result-metric">
+                  <div class="label">Max Combo</div>
+                  <div class="val">${icon('flame', 17)} ${summary.maxCombo}x</div>
+                </div>
+                <div class="result-metric">
+                  <div class="label">Parol / Banishes</div>
+                  <div class="val">${icon('parol', 16)} ${summary.parolDeliveries} · ${icon('shield', 16)} ${summary.krampusBanishes}</div>
+                </div>
               </div>
 
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button class="btn btn-gold" data-act="download-card">📸 Download Report Card PNG</button>
-                <button class="btn" data-act="copy-score">📋 Copy Score for FB</button>
+                <button class="btn btn-brass btn-sm" data-act="download-card">${icon('download', 15)} Download Report Card</button>
+                <button class="btn btn-ghost btn-sm" data-act="copy-score">${icon('copy', 15)} Copy Score for FB</button>
               </div>
-              <div id="copy-feedback" style="font-size:0.78rem;color:#38f2d4;min-height:18px;"></div>
+              <div id="copy-feedback" style="font-size:0.78rem;color:var(--aurora-bright);min-height:18px;"></div>
 
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;">
-                <button class="btn btn-primary" data-act="retry">↻ Fly Again</button>
-                <button class="btn btn-aurora" data-act="skills">🎄 Christmas Skill Tree</button>
-                <button class="btn" data-act="workshop">🛠️ Sleigh Workshop</button>
-                <button class="btn" data-act="menu">🏠 Menu</button>
+                <button class="btn btn-crimson" data-act="retry">${icon('restart', 15)} Fly Again</button>
+                <button class="btn btn-aurora" data-act="skills">${icon('tree', 15)} Skill Tree</button>
+                <button class="btn btn-ghost" data-act="workshop">${icon('wrench', 15)} Workshop</button>
+                <button class="btn btn-ghost" data-act="menu">${icon('home', 15)} Menu</button>
               </div>
             </div>
 
-            <div style="padding:16px;border-radius:16px;background:rgba(8,14,34,0.85);border:1px solid rgba(124,232,255,0.28);display:flex;flex-direction:column;gap:10px;">
-              <div style="font-weight:800;color:#ffe28a;font-size:0.98rem;">🏆 App Builders PH Leaderboard</div>
+            <div class="leaderboard-card">
+              <div style="display:flex;align-items:center;gap:8px;font-family:var(--font-display);font-weight:700;color:var(--brass-bright);font-size:0.98rem;">
+                ${icon('trophy', 17)} App Builders PH Leaderboard
+              </div>
               <div class="callsign-row">
                 <input
                   id="lb-callsign"
                   class="input-field"
                   type="text"
                   maxlength="20"
+                  aria-label="Santa Callsign"
                   value="${p.callsign.replace(/"/g, '&quot;')}"
                   placeholder="Enter Santa Callsign"
                 />
-                <button class="btn btn-gold btn-sm" id="lb-submit-btn" ${this.submitted ? 'disabled' : ''}>
-                  ${this.submitted ? '✓ Posted' : 'Post Score'}
+                <button class="btn btn-brass btn-sm" id="lb-submit-btn" ${this.submitted ? 'disabled' : ''}>
+                  ${this.submitted ? `${icon('check', 14)} Posted` : 'Post Score'}
                 </button>
               </div>
-              <div id="lb-status" style="font-size:0.76rem;color:#7ce8ff;"></div>
-              <div id="lb-table-wrap" style="max-height:240px;overflow-y:auto;">Loading scores...</div>
+              <div id="lb-status" style="font-size:0.76rem;color:var(--aurora-bright);"></div>
+              <div id="lb-table-wrap" style="max-height:245px;overflow-y:auto;">Loading scores...</div>
             </div>
           </div>
         </div>
@@ -146,7 +177,7 @@ export class ResultsScreenUI {
         await navigator.clipboard.writeText(txt);
         if (fb) fb.textContent = 'Copied! Paste into #appbuildersphgamejam2026 comments!';
       } catch {
-        if (fb) fb.textContent = 'Copy unavailable on this browser — use Download Report Card PNG!';
+        if (fb) fb.textContent = 'Copy unavailable on this browser — use Download Report Card!';
       }
     });
 
@@ -175,7 +206,7 @@ export class ResultsScreenUI {
       });
 
       this.submitted = true;
-      if (btn) btn.textContent = '✓ Posted';
+      if (btn) btn.innerHTML = `${icon('check', 14)} Posted`;
       if (statusEl) statusEl.textContent = res.message ?? 'Score posted!';
       await this.refreshLeaderboard();
     });
@@ -191,20 +222,22 @@ export class ResultsScreenUI {
       statusEl.textContent = result.note ?? '';
     }
     if (result.entries.length === 0) {
-      wrap.innerHTML = `<div style="font-size:0.8rem;color:#9eb3d8;padding:8px 0;">No posted scores yet — enter your callsign and click <strong>Post Score</strong>!</div>`;
+      wrap.innerHTML = `<div style="font-size:0.8rem;color:var(--text-muted);padding:8px 0;">No posted scores yet — enter your callsign and click <strong>Post Score</strong>!</div>`;
       return;
     }
 
     const rows = result.entries
-      .map(
-        (e, i) => `
-      <tr>
-        <td style="font-weight:800;color:${i < 3 ? '#ffbe3b' : '#9eb3d8'};">#${i + 1}</td>
-        <td>${escapeHtml(e.callsign)}</td>
-        <td style="color:#ffbe3b;font-weight:800;">${e.score.toLocaleString()}</td>
-        <td style="color:#7ce8ff;">${e.deliveries}🎁</td>
-      </tr>`
-      )
+      .map((e, i) => {
+        const cls = i === 0 ? 'r1' : i === 1 ? 'r2' : i === 2 ? 'r3' : 'rn';
+        return `
+          <tr>
+            <td><span class="rank-medal ${cls}">#${i + 1}</span></td>
+            <td>${escapeHtml(e.callsign)}</td>
+            <td style="color:var(--brass-light);font-weight:800;">${e.score.toLocaleString()}</td>
+            <td style="color:var(--text-frost);">${e.deliveries}</td>
+          </tr>
+        `;
+      })
       .join('');
 
     wrap.innerHTML = `
