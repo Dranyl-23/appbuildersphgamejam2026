@@ -517,14 +517,16 @@ export class Game {
       this.sound.unlock();
 
       if (code === 'Escape' && (this.state.screen === 'PLAYING' || this.state.screen === 'PAUSED')) {
-        e.preventDefault();
-        this.togglePause();
+        if (!e.repeat) {
+          e.preventDefault();
+          this.togglePause();
+        }
         return;
       }
 
       this.keysDown.add(code);
 
-      if (this.state.screen !== 'PLAYING') return;
+      if (this.state.screen !== 'PLAYING' || e.repeat) return;
 
       if (code === 'Space') {
         e.preventDefault();

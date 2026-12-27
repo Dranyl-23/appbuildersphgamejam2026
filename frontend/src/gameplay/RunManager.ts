@@ -82,6 +82,7 @@ export class RunManager {
     this.village.resetRoute(parolChance);
     this.flight.reset(this.mission.baseSpeed);
     this.gifts.reset(this.mods.inventoryCapacity, Math.min(0.32, 0.14 * this.mods.parolSpawnBonus));
+    this.gifts.setVisible(true);
     this.delivery.reset();
     this.delivery.setVisible(true);
     this.hazards.reset(this.mission.skyMineDensity);
@@ -105,6 +106,7 @@ export class RunManager {
 
   stopRun(): void {
     this.active = false;
+    this.gifts.setVisible(false);
     this.delivery.setVisible(false);
     this.delivery.reset();
     this.krampus.reset(false, 999, 999);
@@ -213,6 +215,7 @@ export class RunManager {
   private finishRun(victory: boolean): void {
     if (!this.active) return;
     this.active = false;
+    this.gifts.setVisible(false);
     this.delivery.setVisible(false);
     this.sound.setMusicIntensity('calm');
 

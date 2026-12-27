@@ -27,8 +27,9 @@ interface AerialGiftGate {
   phase: number;
 }
 
-const GATE_COUNT = 10;
-const GATE_SPACING = 34;
+const GATE_COUNT = 7;
+const GATE_SPACING = 66;
+const GATE_LANES_X = [-15.5, -5.5, 5.5, 15.5];
 
 /**
  * Manages Santa's gift inventory (6–8 slots) and recyclable floating aerial Gift Supply Gates:
@@ -44,7 +45,8 @@ export class GiftSystem {
   private capacity = 6;
   private selectedSlot = 0;
   private manualSlotLockTimer = 0;
-  private nextGateZ = 34;
+  private nextGateZ = 56;
+  private lastLaneIdx = -1;
   private parolChance = 0.14;
 
   constructor(
@@ -67,6 +69,11 @@ export class GiftSystem {
     for (let i = 0; i < GATE_COUNT; i++) {
       this.gates.push(this.createGate(i));
     }
+    this.root.setEnabled(false);
+  }
+
+  setVisible(visible: boolean): void {
+    this.root.setEnabled(visible);
   }
 
   private createGate(idx: number): AerialGiftGate {
@@ -179,9 +186,16 @@ export class GiftSystem {
   }
 
   private configureGate(gate: AerialGiftGate, zPos: number): void {
-    const x = (Math.random() - 0.5) * 38;
-    const y = 13.5 + Math.random() * 6.5;
+    // Spread across distinct horizontal lanes so gift balloons never stack single-file in front of Santa!
+    let laneIdx = Math.floor(Math.random() * GATE_LANES_X.length);
+    if (laneIdx === this.lastLaneIdx) {
+      laneIdx = (laneIdx + 1 + Math.floor(Math.random() * (GATE_LANES_X.length - 1))) % GATE_LANES_X.length;
+    }
+    this.lastLaneIdx = laneIdx;
+    const x = GATE_LANES_X[laneIdx] + (Math.random() - 0.5) * 3.0;
+    const y = 14.2 + Math.random() * 5.2;
     gate.root.position.set(x, y, zPos);
+    gate.root.scaling.setAll(0.82);
     gate.collected = false;
     gate.root.setEnabled(true);
 
@@ -215,7 +229,8 @@ export class GiftSystem {
     this.inventory = starter.slice(0, capacity);
     this.selectedSlot = 0;
     this.manualSlotLockTimer = 0;
-    this.nextGateZ = 34;
+    this.nextGateZ = 56;
+    this.lastLaneIdx = -1;
 
     for (const gate of this.gates) {
       this.configureGate(gate, this.nextGateZ);
@@ -301,13 +316,24 @@ export class GiftSystem {
     const magnetRadius = pickupRadius * 2.1;
 
     for (const gate of this.gates) {
-      if (gate.root.position.z < sleighPos.z - 22) {
+      // Recycle missed balloons shortly behind Santa (BEFORE they ever reach the camera lens at z - 13!)
+      if (gate.root.position.z < sleighPos.z - 5.5) {
+        this.nextGateZ = Math.max(this.nextGateZ, sleighPos.z + 95);
         this.configureGate(gate, this.nextGateZ);
         this.nextGateZ += GATE_SPACING;
         continue;
       }
 
       if (gate.collected) continue;
+
+      // Smoothly shrink away any missed balloon once it passes behind Santa so it never blocks the camera
+      const zRel = gate.root.position.z - sleighPos.z;
+      if (zRel < -1.5) {
+        const fade = Math.max(0.05, 1 - (-1.5 - zRel) / 3.8);
+        gate.root.scaling.setAll(0.82 * fade);
+      } else {
+        gate.root.scaling.setAll(0.82);
+      }
 
       // Natural winter wind sway + graceful hanging present spin
       gate.swayPivot.rotation.z = Math.sin(time * 2.1 + gate.phase) * 0.085;
@@ -321,7 +347,8 @@ export class GiftSystem {
 
       const dist = Vector3.Distance(sleighPos, gate.root.position);
 
-      if (dist < magnetRadius && dist > pickupRadius * 0.5) {
+      // Only magnet-pull balloons AHEAD of Santa (never drag a passed balloon back across the camera!)
+      if (zRel >= -1.2 && dist < magnetRadius && dist > pickupRadius * 0.5) {
         Vector3.LerpToRef(gate.root.position, sleighPos, Math.min(1, dt * 4.5 * pickupRadiusMult), gate.root.position);
       }
 
