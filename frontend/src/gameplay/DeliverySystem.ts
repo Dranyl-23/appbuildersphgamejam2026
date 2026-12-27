@@ -1,6 +1,5 @@
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -10,13 +9,14 @@ import type { Scene } from '@babylonjs/core/scene';
 
 import { GAME_CONFIG, getComboMultiplier } from '../app/GameConfig';
 import type { DeliveryGrade } from '../core/EventBus';
-import { GIFTS, giftMatchesRequest, type GiftKind } from '../data/gifts';
+import { giftMatchesRequest, type GiftKind } from '../data/gifts';
 import type { VillageHouseTarget } from '../environment/SnowflakeVillage';
+import { buildSculptedGiftMesh, type SculptedGiftRig } from '../graphics/GiftMeshBuilder';
+import type { ProceduralTexturePack } from '../graphics/ProceduralTextures';
 import { CHIMNEY_TARGET_Y, computeGiftLaunchVelocity, simulateBallisticArc, stepBallisticState } from './Ballistics';
 
 interface ActiveGiftProjectile {
-  root: TransformNode;
-  mat: PBRMaterial;
+  rig: SculptedGiftRig;
   kind: GiftKind;
   pos: Vector3;
   vel: Vector3;
@@ -57,7 +57,6 @@ export class DeliverySystem {
   private readonly bursts: BurstParticle[] = [];
   private readonly impactRings: ImpactRing[] = [];
   private readonly burstMat: StandardMaterial;
-  private readonly ribbonMat: PBRMaterial;
   private readonly haloRing: Mesh;
   private readonly haloInner: Mesh;
   private readonly haloMat: StandardMaterial;
@@ -67,7 +66,10 @@ export class DeliverySystem {
   lockedHouse: VillageHouseTarget | null = null;
   lastLandingPoint = new Vector3(0, CHIMNEY_TARGET_Y, 24);
 
-  constructor(private readonly scene: Scene) {
+  constructor(
+    private readonly scene: Scene,
+    private readonly textures: ProceduralTexturePack
+  ) {
     this.root = new TransformNode('deliverySystemRoot', scene);
 
     this.haloMat = new StandardMaterial('dropHaloMat', scene);
@@ -89,12 +91,6 @@ export class DeliverySystem {
     this.burstMat.emissiveColor = new Color3(1.0, 0.85, 0.25);
     this.burstMat.disableLighting = true;
 
-    this.ribbonMat = new PBRMaterial('projRibbonPbr', scene);
-    this.ribbonMat.albedoColor = new Color3(1.0, 0.84, 0.28);
-    this.ribbonMat.metallic = 0.9;
-    this.ribbonMat.roughness = 0.2;
-    this.ribbonMat.emissiveColor = new Color3(0.35, 0.26, 0.08);
-
     const initPts: Vector3[] = [];
     for (let i = 0; i < this.arcPointsCount; i++) {
       initPts.push(new Vector3(0, 12, i));
@@ -114,8 +110,7 @@ export class DeliverySystem {
 
   reset(): void {
     for (const p of this.projectiles) {
-      p.root.dispose(false, true);
-      p.mat.dispose();
+      p.rig.dispose();
     }
     this.projectiles.length = 0;
     for (const b of this.bursts) b.mesh.dispose();
@@ -190,35 +185,19 @@ export class DeliverySystem {
   }
 
   dropGift(kind: GiftKind, sleighPos: Vector3, sleighVel: Vector3): void {
-    const def = GIFTS[kind];
-    const mat = new PBRMaterial(`projMat_${Date.now()}_${Math.random()}`, this.scene);
-    mat.albedoColor = new Color3(def.rgb[0], def.rgb[1], def.rgb[2]);
-    mat.emissiveColor = new Color3(def.rgb[0] * 0.55, def.rgb[1] * 0.55, def.rgb[2] * 0.55);
-    mat.metallic = 0.15;
-    mat.roughness = 0.3;
-    mat.clearCoat.isEnabled = true;
-
-    const pRoot = new TransformNode('droppedGiftNode', this.scene);
-    pRoot.parent = this.root;
-
-    const box = MeshBuilder.CreateBox('droppedGiftBox', { size: 1.4 }, this.scene);
-    box.material = mat;
-    box.parent = pRoot;
-
-    // Satin golden ribbons wrapped cleanly around the falling gift!
-    const ribA = MeshBuilder.CreateBox('droppedRibA', { width: 1.46, height: 1.46, depth: 0.26 }, this.scene);
-    ribA.material = this.ribbonMat;
-    ribA.parent = pRoot;
-    const ribB = MeshBuilder.CreateBox('droppedRibB', { width: 0.26, height: 1.46, depth: 1.46 }, this.scene);
-    ribB.material = this.ribbonMat;
-    ribB.parent = pRoot;
+    const rig = buildSculptedGiftMesh(this.scene, this.textures, {
+      namePrefix: `dropped_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+      size: 1.32,
+      detailed: true
+    });
+    rig.setKind(kind);
+    rig.root.parent = this.root;
 
     const startPos = new Vector3(sleighPos.x, sleighPos.y + 0.6, sleighPos.z + 1.2);
-    pRoot.position.copyFrom(startPos);
+    rig.root.position.copyFrom(startPos);
 
     this.projectiles.push({
-      root: pRoot,
-      mat,
+      rig,
       kind,
       pos: startPos,
       vel: computeGiftLaunchVelocity(sleighVel),
@@ -270,9 +249,9 @@ export class DeliverySystem {
       const p = this.projectiles[i];
       p.age += dt;
       stepBallisticState(p.pos, p.vel, windX, windDeflectMult, dt);
-      p.root.position.copyFrom(p.pos);
-      p.root.rotation.x += dt * 4.5;
-      p.root.rotation.y += dt * 3.8;
+      p.rig.root.position.copyFrom(p.pos);
+      p.rig.root.rotation.x += dt * 4.5;
+      p.rig.root.rotation.y += dt * 3.8;
 
       if (!p.resolved && (p.pos.y <= CHIMNEY_TARGET_Y + 0.5 || p.age > 3.0)) {
         p.resolved = true;
@@ -344,8 +323,7 @@ export class DeliverySystem {
           });
         }
 
-        p.root.dispose(false, true);
-        p.mat.dispose();
+        p.rig.dispose();
         this.projectiles.splice(i, 1);
       }
     }
@@ -385,7 +363,6 @@ export class DeliverySystem {
 
   dispose(): void {
     this.reset();
-    this.ribbonMat.dispose();
     this.root.dispose(false, true);
   }
 }

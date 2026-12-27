@@ -25,6 +25,9 @@ export interface ProceduralTexturePack {
   sleighFiligree: DynamicTexture;
   reindeerFur: DynamicTexture;
   parolCapiz: DynamicTexture;
+  giftWrapPaper: DynamicTexture;
+  giftWrapBump: DynamicTexture;
+  balloonCanopy: DynamicTexture;
   beaconBeam: DynamicTexture;
   softSnow: DynamicTexture;
   softSparkle: DynamicTexture;
@@ -843,6 +846,145 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     parolCapiz.update();
   }
 
+  // 17b. Luxury Embossed Wrapping Paper Diffuse + TRUE RGB Normal Map (tints cleanly to any gift color!)
+  const giftWrapPaper = track(new DynamicTexture('giftWrapPaperTex', 512, scene, true));
+  const giftWrapBump = track(new DynamicTexture('giftWrapBumpTex', 256, scene, true));
+  {
+    const dCtx = giftWrapPaper.getContext();
+    const bCtx = giftWrapBump.getContext();
+
+    // Base matte-satin fine paper with subtle edge darkening (fake ambient occlusion on box edges!)
+    dCtx.fillStyle = '#e8ecf2';
+    dCtx.fillRect(0, 0, 512, 512);
+    bCtx.fillStyle = 'rgb(128, 128, 255)';
+    bCtx.fillRect(0, 0, 256, 256);
+
+    // Subtle woven paper fiber grain
+    for (let y = 0; y < 512; y += 4) {
+      dCtx.fillStyle = y % 8 === 0 ? 'rgba(255, 255, 255, 0.06)' : 'rgba(18, 24, 42, 0.045)';
+      dCtx.fillRect(0, y, 512, 2);
+    }
+
+    // Diagonal luxury foil satin stripes
+    dCtx.save();
+    dCtx.strokeStyle = 'rgba(255, 250, 232, 0.24)';
+    dCtx.lineWidth = 14;
+    for (let i = -512; i < 1024; i += 48) {
+      dCtx.beginPath();
+      dCtx.moveTo(i, 0);
+      dCtx.lineTo(i + 512, 512);
+      dCtx.stroke();
+    }
+    dCtx.strokeStyle = 'rgba(255, 244, 210, 0.14)';
+    dCtx.lineWidth = 3;
+    for (let i = -512; i < 1024; i += 48) {
+      dCtx.beginPath();
+      dCtx.moveTo(i + 12, 0);
+      dCtx.lineTo(i + 524, 512);
+      dCtx.stroke();
+    }
+    dCtx.restore();
+
+    // Matching diagonal embossed ridges in tangent-space normal map
+    bCtx.save();
+    for (let i = -256; i < 512; i += 24) {
+      bCtx.strokeStyle = 'rgba(156, 150, 255, 0.45)';
+      bCtx.lineWidth = 5;
+      bCtx.beginPath();
+      bCtx.moveTo(i, 0);
+      bCtx.lineTo(i + 256, 256);
+      bCtx.stroke();
+
+      bCtx.strokeStyle = 'rgba(104, 110, 255, 0.4)';
+      bCtx.lineWidth = 4;
+      bCtx.beginPath();
+      bCtx.moveTo(i + 4, 0);
+      bCtx.lineTo(i + 260, 256);
+      bCtx.stroke();
+    }
+    bCtx.restore();
+
+    // Delicate embossed winter star motifs scattered across the wrapping paper
+    for (let gy = 48; gy < 512; gy += 96) {
+      for (let gx = 48; gx < 512; gx += 96) {
+        const ox = gx + ((gy / 96) % 2 === 0 ? 0 : 48);
+        if (ox > 490) continue;
+        dCtx.fillStyle = 'rgba(255, 250, 226, 0.34)';
+        dCtx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const r = k % 2 === 0 ? 11 : 4.2;
+          const a = (k * Math.PI) / 4;
+          const px = ox + Math.cos(a) * r;
+          const py = gy + Math.sin(a) * r;
+          if (k === 0) dCtx.moveTo(px, py);
+          else dCtx.lineTo(px, py);
+        }
+        dCtx.closePath();
+        dCtx.fill();
+      }
+    }
+
+    // Crisp dark ambient-occlusion frame along each cube face border so boxes read with solid 3D edges!
+    const edgeShade = (x0: number, y0: number, x1: number, y1: number, rx: number, ry: number, rw: number, rh: number) => {
+      const g = dCtx.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, 'rgba(12, 16, 32, 0.44)');
+      g.addColorStop(1, 'rgba(12, 16, 32, 0)');
+      dCtx.fillStyle = g;
+      dCtx.fillRect(rx, ry, rw, rh);
+    };
+    edgeShade(0, 0, 0, 34, 0, 0, 512, 34);
+    edgeShade(0, 512, 0, 478, 0, 478, 512, 34);
+    edgeShade(0, 0, 34, 0, 0, 0, 34, 512);
+    edgeShade(512, 0, 478, 0, 478, 0, 34, 512);
+
+    giftWrapPaper.update();
+    giftWrapBump.update();
+  }
+
+  // 17c. Festive Striped Silk Hot-Air / Holiday Lantern Balloon Canopy Texture
+  const balloonCanopy = track(new DynamicTexture('balloonCanopyTex', { width: 512, height: 256 }, scene, true));
+  {
+    const ctx = balloonCanopy.getContext();
+    const gores = 12;
+    const goreW = 512 / gores;
+    for (let i = 0; i < gores; i++) {
+      const x = i * goreW;
+      const isCream = i % 2 === 0;
+      const g = ctx.createLinearGradient(x, 0, x + goreW, 0);
+      if (isCream) {
+        g.addColorStop(0, '#cfc2a6');
+        g.addColorStop(0.5, '#fff6e2');
+        g.addColorStop(1, '#cfc2a6');
+      } else {
+        g.addColorStop(0, '#8d9bb5');
+        g.addColorStop(0.5, '#d8e2f4');
+        g.addColorStop(1, '#8d9bb5');
+      }
+      ctx.fillStyle = g;
+      ctx.fillRect(x, 0, goreW + 1, 256);
+
+      // Braided golden gore seam piping
+      ctx.fillStyle = '#d49d3d';
+      ctx.fillRect(x - 1, 0, 2.5, 256);
+    }
+
+    // Horizontal decorative gilded equator band
+    ctx.fillStyle = 'rgba(218, 165, 58, 0.85)';
+    ctx.fillRect(0, 114, 512, 16);
+    ctx.fillStyle = 'rgba(255, 245, 210, 0.85)';
+    ctx.fillRect(0, 119, 512, 6);
+
+    // Subtle warm shading toward poles
+    const shade = ctx.createLinearGradient(0, 0, 0, 256);
+    shade.addColorStop(0, 'rgba(18, 26, 48, 0.35)');
+    shade.addColorStop(0.25, 'rgba(255, 255, 255, 0.08)');
+    shade.addColorStop(0.72, 'rgba(255, 224, 150, 0.14)');
+    shade.addColorStop(1, 'rgba(24, 16, 10, 0.45)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, 512, 256);
+    balloonCanopy.update();
+  }
+
   // 18. Soft Vertical-Fade Chimney Beam & Particle Textures
   const beaconBeam = track(new DynamicTexture('beaconBeamTex', { width: 64, height: 256 }, scene, false));
   {
@@ -936,6 +1078,9 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     sleighFiligree,
     reindeerFur,
     parolCapiz,
+    giftWrapPaper,
+    giftWrapBump,
+    balloonCanopy,
     beaconBeam,
     softSnow,
     softSparkle,

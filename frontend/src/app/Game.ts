@@ -161,8 +161,8 @@ export class Game {
     this.pipeline.imageProcessing.vignetteWeight = 1.35;
     this.pipeline.imageProcessing.vignetteColor = new Color4(0.02, 0.05, 0.14, 1);
 
-    this.gifts = new GiftSystem(this.scene);
-    this.delivery = new DeliverySystem(this.scene);
+    this.gifts = new GiftSystem(this.scene, this.textures);
+    this.delivery = new DeliverySystem(this.scene, this.textures);
     this.delivery.setVisible(false);
     this.hazards = new HazardSystem(this.scene);
     this.krampus = new KrampusAI(this.scene, this.textures.softSmoke);

@@ -11,8 +11,9 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Particles/particleSystemComponent';
 
-import { GIFTS, type GiftKind } from '../data/gifts';
+import type { GiftKind } from '../data/gifts';
 import type { SleighDefinition } from '../data/sleighs';
+import { buildSculptedGiftMesh, type SculptedGiftRig } from '../graphics/GiftMeshBuilder';
 import type { ProceduralTexturePack } from '../graphics/ProceduralTextures';
 
 export interface SleighRig {
@@ -612,30 +613,21 @@ export function buildSleighRig(
   mitten.material = leatherMat;
   mitten.parent = santaArm;
 
-  // --- REAR GIFT RACK (Ribbon-Wrapped Glossy Presents) ---
-  const giftSlotMeshes: { root: TransformNode; mat: PBRMaterial }[] = [];
+  // --- REAR GIFT RACK (Sculpted 2-Piece Wrapped PBR Presents with Lids & 3D Bows!) ---
+  const giftSlotMeshes: SculptedGiftRig[] = [];
   for (let i = 0; i < 8; i++) {
     const col = i % 2;
     const row = Math.floor(i / 2) % 2;
     const stack = Math.floor(i / 4);
-    const gNode = new TransformNode(`rackGiftNode_${i}`, scene);
-    gNode.position.set(col === 0 ? -0.42 : 0.42, 0.92 + stack * 0.56, -0.78 - row * 0.6);
-    gNode.rotation.y = (i % 3 - 1) * 0.14;
-    gNode.parent = bodyTilt;
-
-    const mat = makePbr(scene, `rackGiftPbr_${i}`, [1, 0.3, 0.3], 0.14, 0.3, [0.2, 0.06, 0.06], true);
-    const box = MeshBuilder.CreateBox(`rackGift_${i}`, { size: 0.54 }, scene);
-    box.material = mat;
-    box.parent = gNode;
-
-    const r1 = MeshBuilder.CreateBox(`rackRibA_${i}`, { width: 0.57, height: 0.57, depth: 0.11 }, scene);
-    r1.material = trimMat;
-    r1.parent = gNode;
-    const r2 = MeshBuilder.CreateBox(`rackRibB_${i}`, { width: 0.11, height: 0.57, depth: 0.57 }, scene);
-    r2.material = trimMat;
-    r2.parent = gNode;
-
-    giftSlotMeshes.push({ root: gNode, mat });
+    const rig = buildSculptedGiftMesh(scene, textures, {
+      namePrefix: `rackGift_${i}`,
+      size: 0.52,
+      detailed: false
+    });
+    rig.root.position.set(col === 0 ? -0.44 : 0.44, 0.92 + stack * 0.56, -0.78 - row * 0.62);
+    rig.root.rotation.y = ((i % 3) - 1) * 0.16;
+    rig.root.parent = bodyTilt;
+    giftSlotMeshes.push(rig);
   }
 
   // --- PAINTERLY FUR-TEXTURED ARTICULATED 3-REINDEER TEAM ---
@@ -882,9 +874,7 @@ export function buildSleighRig(
         slot.root.setEnabled(false);
       } else {
         slot.root.setEnabled(true);
-        const def = GIFTS[kind];
-        slot.mat.albedoColor.set(def.rgb[0], def.rgb[1], def.rgb[2]);
-        slot.mat.emissiveColor.set(def.rgb[0] * 0.35, def.rgb[1] * 0.35, def.rgb[2] * 0.35);
+        slot.setKind(kind);
       }
     }
   };
