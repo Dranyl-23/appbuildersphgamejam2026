@@ -29,10 +29,6 @@ export class HomePageUI {
 
   markEngineReady(): void {
     this.engineReady = true;
-    const badge = this.element.querySelector('#home-engine-badge');
-    if (badge) {
-      badge.innerHTML = `<span class="home-ready-dot"></span> 3D Engine Preloaded · Instant Launch`;
-    }
   }
 
   setVisible(visible: boolean): void {
@@ -41,7 +37,7 @@ export class HomePageUI {
       this.element.scrollTop = 0;
       const playLabel = this.element.querySelector('#home-play-label');
       if (playLabel && this.hasEnteredOnce) {
-        playLabel.textContent = 'RETURN TO 3D GAME';
+        playLabel.textContent = 'RETURN TO GAME';
       }
       void this.hydrateLiveFeed();
     } else {
@@ -56,7 +52,7 @@ export class HomePageUI {
     const playLabel = this.element.querySelector('#home-play-label');
     if (playBtn) playBtn.disabled = true;
     if (playLabel && !this.engineReady) {
-      playLabel.textContent = 'IGNITING SLEIGH 3D...';
+      playLabel.textContent = 'IGNITING SLEIGH...';
     }
     try {
       await this.callbacks.onEnterGame(autoMode);
@@ -66,7 +62,7 @@ export class HomePageUI {
       this.launching = false;
       if (playBtn) playBtn.disabled = false;
       if (playLabel) {
-        playLabel.textContent = this.hasEnteredOnce ? 'RETURN TO 3D GAME' : 'PLAY 3D GAME';
+        playLabel.textContent = this.hasEnteredOnce ? 'RETURN TO GAME' : 'PLAY NOW';
       }
     }
   }
@@ -76,9 +72,9 @@ export class HomePageUI {
       <!-- Sticky Minimalist Brass-Trimmed Top Navigation -->
       <header class="home-nav">
         <div class="home-nav-inner">
-          <a href="#home-hero" class="home-brand" aria-label="Santa's Delivery Nightmare 3D Home">
+          <a href="#home-hero" class="home-brand" aria-label="Santa's Delivery Nightmare Home">
             <span class="home-brand-emblem">${icon('parol', 18)}</span>
-            <span class="home-brand-text">SANTA'S DELIVERY <strong>NIGHTMARE 3D</strong></span>
+            <span class="home-brand-text">SANTA'S DELIVERY <strong>NIGHTMARE</strong></span>
           </a>
 
           <nav class="home-nav-links" aria-label="Home Page Sections">
@@ -87,10 +83,6 @@ export class HomePageUI {
             <a href="#leaderboard">Leaderboard</a>
             <a href="#tech-stack">Built With</a>
           </nav>
-
-          <button type="button" class="btn btn-crimson btn-sm" data-launch="menu">
-            ${icon('play', 13)} Play 3D
-          </button>
         </div>
       </header>
 
@@ -101,15 +93,9 @@ export class HomePageUI {
         <div class="home-snow-layer" aria-hidden="true"></div>
 
         <div class="home-hero-content">
-          <div class="home-jam-pill">
-            ${icon('parol', 14)}
-            <span>App Builders PH Holiday Game Jam 2026 · 100% Free Browser 3D</span>
-          </div>
-
           <p class="home-super-title">SANTA'S DELIVERY</p>
           <div class="home-title-row">
             <h1 class="home-hero-title">NIGHTMARE</h1>
-            <span class="home-3d-badge">3D</span>
           </div>
 
           <p class="home-story-quote">One night. Endless chaos. Every gift matters.</p>
@@ -124,7 +110,7 @@ export class HomePageUI {
             <button type="button" id="home-play-btn" class="home-cta-primary" data-launch="menu">
               <span class="home-cta-icon">${icon('sleigh', 22)}</span>
               <span class="home-cta-text">
-                <span id="home-play-label">PLAY 3D GAME</span>
+                <span id="home-play-label">PLAY NOW</span>
                 <small>Free Instant Play · Desktop &amp; Mobile</small>
               </span>
               <span class="home-cta-arrow">${icon('arrowRight', 20)}</span>
@@ -140,9 +126,6 @@ export class HomePageUI {
           </div>
 
           <div class="home-status-row">
-            <span id="home-engine-badge" class="home-engine-badge">
-              <span class="home-ready-dot pulsing"></span> Preloading 3D Snowflake Village...
-            </span>
             <span id="home-live-stats" class="home-live-stats" style="display:none;"></span>
           </div>
         </div>
@@ -299,7 +282,7 @@ export class HomePageUI {
 
           <div class="home-final-cta">
             <button type="button" class="btn btn-brass" style="min-height:48px;padding:12px 28px;font-size:1rem;" data-launch="menu">
-              ${icon('sleigh', 18)} Enter Snowflake Village 3D
+              ${icon('sleigh', 18)} Enter Snowflake Village
             </button>
           </div>
 
