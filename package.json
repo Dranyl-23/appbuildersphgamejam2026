@@ -1,0 +1,22 @@
+{
+  "name": "santas-delivery-nightmare-3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Santa's Delivery Nightmare 3D — App Builders PH Holiday Game Jam 2026 entry built with Babylon.js, Vite, TypeScript, and Laravel PHP.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@babylonjs/core": "^7.35.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7",
+    "vitest": "^2.1.8"
+  }
+}

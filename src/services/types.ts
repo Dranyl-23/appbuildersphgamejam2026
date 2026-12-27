@@ -1,0 +1,69 @@
+import type { MissionId } from '../data/missions';
+import type { SkillId } from '../data/skills';
+import type { SleighId } from '../data/sleighs';
+import type { QualityLevel } from '../core/GameState';
+
+export interface LevelRecord {
+  bestScore: number;
+  bestStars: number;
+  completions: number;
+}
+
+export interface PlayerProfileState {
+  schemaVersion: number;
+  callsign: string;
+  xp: number;
+  level: number;
+  coins: number;
+  equippedSleigh: SleighId;
+  unlockedSleighs: SleighId[];
+  unlockedSkills: SkillId[];
+  levelRecords: Partial<Record<MissionId, LevelRecord>>;
+  quality: QualityLevel;
+  reducedShake: boolean;
+  muted: boolean;
+}
+
+export interface LeaderboardEntry {
+  id: string;
+  callsign: string;
+  score: number;
+  deliveries: number;
+  perfects: number;
+  maxCombo: number;
+  krampusBanishes: number;
+  sleighId: SleighId;
+  createdAt: string;
+  source: 'laravel' | 'local';
+}
+
+export interface LeaderboardSubmission {
+  callsign: string;
+  mode: MissionId;
+  score: number;
+  durationSec: number;
+  deliveries: number;
+  perfects: number;
+  maxCombo: number;
+  krampusBanishes: number;
+  sleighId: SleighId;
+  clientVersion: string;
+}
+
+export interface LeaderboardResult {
+  entries: LeaderboardEntry[];
+  mode: 'laravel' | 'local';
+  note?: string;
+}
+
+export interface LeaderboardProvider {
+  readonly isRemoteConfigured: boolean;
+  fetchTop(limit?: number): Promise<LeaderboardResult>;
+  submitRun(submission: LeaderboardSubmission): Promise<{ accepted: boolean; mode: 'laravel' | 'local'; message?: string }>;
+}
+
+export interface ProgressionRepository {
+  load(): PlayerProfileState;
+  save(state: PlayerProfileState): void;
+  reset(): PlayerProfileState;
+}
