@@ -140,13 +140,13 @@ export class Game {
     this.camera = new CameraController(this.scene);
     this.camera.setReducedShake(this.progression.profile.reducedShake);
 
-    // ACES Filmic Tone Mapping + Selective Bloom + FXAA Post-Processing Pipeline!
+    // ACES Filmic Tone Mapping + Selective Bloom (crisp moon craters + radiant stars/lanterns!) + FXAA
     this.pipeline = new DefaultRenderingPipeline('cinematicPipeline', true, this.scene, [this.camera.camera]);
     this.pipeline.fxaaEnabled = true;
     this.pipeline.bloomEnabled = true;
-    this.pipeline.bloomThreshold = 0.78;
-    this.pipeline.bloomWeight = 0.34;
-    this.pipeline.bloomKernel = 48;
+    this.pipeline.bloomThreshold = 0.86;
+    this.pipeline.bloomWeight = 0.28;
+    this.pipeline.bloomKernel = 44;
     this.pipeline.imageProcessingEnabled = true;
     this.pipeline.imageProcessing.toneMappingEnabled = true;
     this.pipeline.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;

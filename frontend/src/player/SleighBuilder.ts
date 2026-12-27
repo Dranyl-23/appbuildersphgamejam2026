@@ -150,28 +150,74 @@ export function buildSleighRig(
   dashRim.material = trimMat;
   dashRim.parent = bodyTilt;
 
-  // Rear curved backrest + rear-only ornate gold crest arch
+  // Rear ornate curved backrest wrapped in baroque gold filigree + rear gilded arch + corner trim posts!
   const backrest = cast(
-    MeshBuilder.CreateBox('sleighBackPanel', { width: 2.34, height: 1.55, depth: 0.26 }, scene)
+    MeshBuilder.CreateBox('sleighBackPanel', { width: 2.34, height: 1.58, depth: 0.28 }, scene)
   );
-  backrest.position.set(0, 1.3, -1.96);
+  backrest.position.set(0, 1.32, -1.96);
   backrest.rotation.x = -0.16;
-  backrest.material = bodyMat;
+  backrest.material = filigreeMat;
   backrest.parent = bodyTilt;
+
+  // Lower curved golden base trim skirt wrapping left/right/back of sleigh hull
+  const lowerTrimCurve = Curve3.CreateCatmullRomSpline(
+    [
+      new Vector3(-1.18, 0.44, 1.85),
+      new Vector3(-1.2, 0.42, -0.1),
+      new Vector3(-1.18, 0.48, -1.92),
+      new Vector3(0, 0.5, -2.04),
+      new Vector3(1.18, 0.48, -1.92),
+      new Vector3(1.2, 0.42, -0.1),
+      new Vector3(1.18, 0.44, 1.85)
+    ],
+    20
+  );
+  const lowerGoldTrim = MeshBuilder.CreateTube(
+    'sleighLowerGoldSkirt',
+    { path: lowerTrimCurve.getPoints(), radius: 0.085, tessellation: 10 },
+    scene
+  );
+  lowerGoldTrim.material = trimMat;
+  lowerGoldTrim.parent = bodyTilt;
+
+  // Sleek 8-point gilded sunburst medallion + crimson jewel crest mounted on the sleigh backrest!
+  const crestHub = new TransformNode('sleighRearCrestHub', scene);
+  crestHub.position.set(0, 1.36, -2.14);
+  crestHub.rotation.x = -0.16;
+  crestHub.parent = bodyTilt;
+
+  for (let i = 0; i < 4; i++) {
+    const ray = MeshBuilder.CreateBox(`sleighCrestRay_${i}`, { width: 0.1, height: 0.62, depth: 0.05 }, scene);
+    ray.rotation.z = (i * Math.PI) / 4;
+    ray.material = trimMat;
+    ray.parent = crestHub;
+  }
+  const crestRing = MeshBuilder.CreateTorus('sleighCrestRing', { diameter: 0.34, thickness: 0.05, tessellation: 18 }, scene);
+  crestRing.rotation.x = Math.PI / 2;
+  crestRing.material = trimMat;
+  crestRing.parent = crestHub;
+
+  const crestGem = MeshBuilder.CreateSphere('sleighCrestGem', { diameter: 0.16, segments: 10 }, scene);
+  crestGem.scaling.z = 0.5;
+  crestGem.position.z = -0.03;
+  crestGem.material = bodyMat;
+  crestGem.parent = crestHub;
 
   const crestCurve = Curve3.CreateCatmullRomSpline(
     [
-      new Vector3(-1.18, 2.04, -1.82),
-      new Vector3(-0.72, 2.26, -2.08),
-      new Vector3(0, 2.34, -2.14),
-      new Vector3(0.72, 2.26, -2.08),
-      new Vector3(1.18, 2.04, -1.82)
+      new Vector3(-1.18, 0.52, -1.9),
+      new Vector3(-1.18, 2.04, -1.84),
+      new Vector3(-0.72, 2.28, -2.1),
+      new Vector3(0, 2.38, -2.16),
+      new Vector3(0.72, 2.28, -2.1),
+      new Vector3(1.18, 2.04, -1.84),
+      new Vector3(1.18, 0.52, -1.9)
     ],
-    14
+    18
   );
   const backCrest = MeshBuilder.CreateTube(
     'sleighBackCrest',
-    { path: crestCurve.getPoints(), radius: 0.11, tessellation: 12 },
+    { path: crestCurve.getPoints(), radius: 0.105, tessellation: 12 },
     scene
   );
   backCrest.material = trimMat;
@@ -349,64 +395,87 @@ export function buildSleighRig(
     boostFlames.push(flame);
   }
 
-  // --- SWEEPING REAL-TIME 3D GOLDEN STARDUST RIBBON TRAIL (og-image.jpg magic stream!) ---
-  const TRAIL_SEGS = 22;
+  // --- VOLUMETRIC DUAL-PLANE 3D GOLDEN STARDUST RIBBON TRAIL (og-image.jpg silky magic stream!) ---
+  const TRAIL_SEGS = 28;
   const trailHistory: Vector3[] = [];
   for (let i = 0; i < TRAIL_SEGS; i++) {
-    trailHistory.push(new Vector3(0, 15, -i * 1.6));
+    trailHistory.push(new Vector3(0, 15, -i * 1.4));
   }
   const ribbonMat = new StandardMaterial('stardustRibbonMat', scene);
   ribbonMat.emissiveTexture = textures.stardustRibbon;
   ribbonMat.opacityTexture = textures.stardustRibbon;
   ribbonMat.emissiveColor = new Color3(1.0, 0.88, 0.42);
   ribbonMat.diffuseColor = Color3.Black();
-  ribbonMat.alpha = 0.78;
+  ribbonMat.alpha = 0.72;
+  ribbonMat.alphaMode = 1; // ALPHA_ADD — luminous gossamer stardust glow!
   ribbonMat.backFaceCulling = false;
   ribbonMat.disableLighting = true;
 
-  const buildTrailPaths = (): [Vector3[], Vector3[]] => {
+  const buildHorizPaths = (): [Vector3[], Vector3[]] => {
     const left: Vector3[] = [];
     const right: Vector3[] = [];
     for (let i = 0; i < TRAIL_SEGS; i++) {
       const p = trailHistory[i];
-      const t = i / (TRAIL_SEGS - 1); // 0 = tail, 1 = sleigh
-      const halfW = 0.5 + t * 1.15;
-      left.push(new Vector3(p.x - halfW, p.y - 0.15 + Math.sin(i * 0.5) * 0.12, p.z));
-      right.push(new Vector3(p.x + halfW, p.y + 0.15 - Math.sin(i * 0.5) * 0.12, p.z));
+      const t = i / (TRAIL_SEGS - 1);
+      const halfW = 0.4 + Math.sin(t * Math.PI) * 1.65 + t * 0.55;
+      left.push(new Vector3(p.x - halfW, p.y - 0.12, p.z));
+      right.push(new Vector3(p.x + halfW, p.y + 0.12, p.z));
     }
     return [left, right];
   };
+
+  const buildVertPaths = (): [Vector3[], Vector3[]] => {
+    const top: Vector3[] = [];
+    const bot: Vector3[] = [];
+    for (let i = 0; i < TRAIL_SEGS; i++) {
+      const p = trailHistory[i];
+      const t = i / (TRAIL_SEGS - 1);
+      const halfH = 0.25 + Math.sin(t * Math.PI) * 0.95 + t * 0.3;
+      top.push(new Vector3(p.x, p.y + halfH, p.z));
+      bot.push(new Vector3(p.x, p.y - halfH, p.z));
+    }
+    return [top, bot];
+  };
+
   let stardustRibbonMesh = MeshBuilder.CreateRibbon(
     'sleighStardustRibbon',
-    { pathArray: buildTrailPaths(), updatable: true },
+    { pathArray: buildHorizPaths(), updatable: true },
     scene
   );
   stardustRibbonMesh.material = ribbonMat;
+
+  let stardustVertRibbon = MeshBuilder.CreateRibbon(
+    'sleighStardustVertRibbon',
+    { pathArray: buildVertPaths(), updatable: true },
+    scene
+  );
+  stardustVertRibbon.material = ribbonMat;
   let trailSampleAccum = 0;
 
-  // --- TWIN MAGICAL RUNNER SPARKLE PARTICLE TRAILS ---
+  // --- ULTRA-FINE TWINKLING PIXIE-DUST SPARKLES (Replaces chunky yellow balls!) ---
   const trailSystems: ParticleSystem[] = [];
   for (const side of [-1.05, 1.05]) {
     const emitter = MeshBuilder.CreateBox(`trailEmitter_${side}`, { size: 0.1 }, scene);
-    emitter.position.set(side, -0.05, -2.15);
+    emitter.position.set(side, 0.05, -2.05);
     emitter.isVisible = false;
     emitter.parent = bodyTilt;
 
-    const ps = new ParticleSystem(`runnerTrail_${side}`, 260, scene);
+    const ps = new ParticleSystem(`runnerTrail_${side}`, 480, scene);
     ps.particleTexture = textures.softSparkle;
     ps.emitter = emitter;
-    ps.minEmitBox = new Vector3(-0.14, -0.1, -0.12);
-    ps.maxEmitBox = new Vector3(0.14, 0.1, 0.12);
-    ps.color1 = new Color4(1.0, 0.9, 0.48, 0.96);
-    ps.color2 = new Color4(initialSkin.glowRgb[0], initialSkin.glowRgb[1], initialSkin.glowRgb[2], 0.88);
-    ps.colorDead = new Color4(0.3, 0.7, 1.0, 0);
-    ps.minSize = 0.22;
-    ps.maxSize = 0.72;
-    ps.minLifeTime = 0.5;
-    ps.maxLifeTime = 1.15;
-    ps.emitRate = 68;
-    ps.direction1 = new Vector3(-0.7, -0.35, -4);
-    ps.direction2 = new Vector3(0.7, 0.45, -9);
+    ps.blendMode = ParticleSystem.BLENDMODE_ADD;
+    ps.minEmitBox = new Vector3(-0.35, -0.35, -1.6);
+    ps.maxEmitBox = new Vector3(0.35, 0.45, 0.5);
+    ps.color1 = new Color4(1.0, 0.94, 0.62, 0.92);
+    ps.color2 = new Color4(initialSkin.glowRgb[0], initialSkin.glowRgb[1], initialSkin.glowRgb[2], 0.78);
+    ps.colorDead = new Color4(1.0, 0.72, 0.2, 0);
+    ps.minSize = 0.05;
+    ps.maxSize = 0.22;
+    ps.minLifeTime = 0.65;
+    ps.maxLifeTime = 1.45;
+    ps.emitRate = 165;
+    ps.direction1 = new Vector3(-1.4, -0.65, -3.2);
+    ps.direction2 = new Vector3(1.4, 0.85, -7.2);
     ps.start();
     trailSystems.push(ps);
   }
@@ -833,12 +902,16 @@ export function buildSleighRig(
 
   const resetTrail = (pos: Vector3): void => {
     for (let i = 0; i < TRAIL_SEGS; i++) {
-      const back = (TRAIL_SEGS - 1 - i) * 1.65;
+      const back = (TRAIL_SEGS - 1 - i) * 1.45;
       trailHistory[i].set(pos.x, pos.y + 0.2, pos.z - 2.2 - back);
     }
     stardustRibbonMesh = MeshBuilder.CreateRibbon('sleighStardustRibbon', {
-      pathArray: buildTrailPaths(),
+      pathArray: buildHorizPaths(),
       instance: stardustRibbonMesh
+    });
+    stardustVertRibbon = MeshBuilder.CreateRibbon('sleighStardustVertRibbon', {
+      pathArray: buildVertPaths(),
+      instance: stardustVertRibbon
     });
   };
 
@@ -859,10 +932,10 @@ export function buildSleighRig(
     bodyTilt.rotation.x = params.pitchAngle;
     bodyTilt.setEnabled(!params.invulnFlash || Math.floor(time * 16) % 2 === 0);
 
-    // Update sweeping 3D Golden Stardust Ribbon Trail behind sleigh!
+    // Update sweeping dual-plane 3D Golden Stardust Ribbon Trail behind sleigh!
     trailSampleAccum += dt;
     const headPt = new Vector3(root.position.x, root.position.y + 0.25 + bodyTilt.position.y, root.position.z - 2.1);
-    if (trailSampleAccum >= 0.045) {
+    if (trailSampleAccum >= 0.04) {
       trailSampleAccum = 0;
       for (let i = 0; i < TRAIL_SEGS - 1; i++) {
         trailHistory[i].copyFrom(trailHistory[i + 1]);
@@ -870,10 +943,14 @@ export function buildSleighRig(
     }
     trailHistory[TRAIL_SEGS - 1].copyFrom(headPt);
     stardustRibbonMesh = MeshBuilder.CreateRibbon('sleighStardustRibbon', {
-      pathArray: buildTrailPaths(),
+      pathArray: buildHorizPaths(),
       instance: stardustRibbonMesh
     });
-    ribbonMat.alpha = params.boosting ? 0.96 : 0.72;
+    stardustVertRibbon = MeshBuilder.CreateRibbon('sleighStardustVertRibbon', {
+      pathArray: buildVertPaths(),
+      instance: stardustVertRibbon
+    });
+    ribbonMat.alpha = params.boosting ? 0.94 : 0.72;
 
     santaRoot.rotation.z = params.bankAngle * 0.35;
     hatPom.position.y = 2.24 + Math.sin(time * (params.boosting ? 15 : 8)) * 0.08;
@@ -886,8 +963,8 @@ export function buildSleighRig(
     });
 
     for (const ps of trailSystems) {
-      ps.emitRate = params.boosting ? 210 : 68;
-      ps.maxSize = params.boosting ? 1.1 : 0.72;
+      ps.emitRate = params.boosting ? 320 : 165;
+      ps.maxSize = params.boosting ? 0.34 : 0.22;
     }
 
     if (frostNovaTimer > 0) {
@@ -956,6 +1033,7 @@ export function buildSleighRig(
   const dispose = (): void => {
     for (const ps of trailSystems) ps.dispose();
     stardustRibbonMesh.dispose();
+    stardustVertRibbon.dispose();
     ribbonMat.dispose();
     sleighWarmLight.dispose();
     rudolphLight?.dispose();

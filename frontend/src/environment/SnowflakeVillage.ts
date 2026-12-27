@@ -102,8 +102,9 @@ function createSculptedPineBoughTier(
 export class SnowflakeVillage {
   private readonly root: TransformNode;
   private readonly groundChunks: Mesh[] = [];
-  private readonly cobbleRoad: Mesh;
-  private readonly river: Mesh;
+  private readonly cobbleRoadChunks: Mesh[] = [];
+  private readonly riverChunks: Mesh[] = [];
+  private readonly cottageGlowMat: StandardMaterial;
   private readonly horizonGroup: TransformNode;
   private readonly auroraRibbons: Mesh[] = [];
   private readonly cloudLayers: Mesh[] = [];
@@ -170,18 +171,22 @@ export class SnowflakeVillage {
       this.shadowReceivers.push(chunk);
     }
 
-    // Snow-Dusted Cobblestone Village Lane running right down the center!
+    // Warm Golden Window Spill Light Material (paints cozy amber glow on snow around cottages!)
+    this.cottageGlowMat = new StandardMaterial('cottageSnowSpillMat', scene);
+    this.cottageGlowMat.emissiveTexture = textures.softSparkle;
+    this.cottageGlowMat.opacityTexture = textures.softSparkle;
+    this.cottageGlowMat.emissiveColor = new Color3(1.0, 0.72, 0.26);
+    this.cottageGlowMat.alpha = 0.42;
+    this.cottageGlowMat.alphaMode = 1; // ALPHA_ADD
+    this.cottageGlowMat.disableLighting = true;
+
+    // Winding Organic S-Curve Cobblestone Village Lane (2 recycling 320m ribbons!)
     const roadMat = new StandardMaterial('cobbleRoadMat', scene);
     roadMat.diffuseTexture = textures.cobblePath;
     roadMat.opacityTexture = textures.cobblePath;
     roadMat.emissiveColor = new Color3(0.06, 0.08, 0.14);
-    this.cobbleRoad = MeshBuilder.CreateGround('villageCobbleRoad', { width: 8.8, height: 640, subdivisions: 1 }, scene);
-    this.cobbleRoad.position.set(-4.2, 0.12, 120);
-    this.cobbleRoad.material = roadMat;
-    this.cobbleRoad.receiveShadows = true;
-    this.cobbleRoad.parent = this.root;
 
-    // Crystalline Frozen River reflecting our 360° Aurora IBL with soft snowbank fade!
+    // Winding Organic Crystalline Frozen River reflecting our 360° Aurora IBL!
     const iceMat = new PBRMaterial('frozenRiverPbr', scene);
     iceMat.albedoTexture = textures.iceDiffuse;
     iceMat.useAlphaFromAlbedoTexture = true;
@@ -191,11 +196,53 @@ export class SnowflakeVillage {
     iceMat.emissiveColor = new Color3(0.05, 0.16, 0.3);
     iceMat.clearCoat.isEnabled = true;
     iceMat.clearCoat.intensity = 0.95;
-    this.river = MeshBuilder.CreateGround('frozenRiver', { width: 6.8, height: 640, subdivisions: 1 }, scene);
-    this.river.position.set(13.8, 0.09, 120);
-    this.river.material = iceMat;
-    this.river.receiveShadows = true;
-    this.river.parent = this.root;
+
+    const buildWindingStrip = (
+      name: string,
+      baseX: number,
+      width: number,
+      yOffset: number,
+      amp: number,
+      phase: number,
+      mat: StandardMaterial | PBRMaterial
+    ): Mesh => {
+      // CreateGround preserves native U (across width, keeping feathered side banks!) & V (along 320m length!)
+      const strip = MeshBuilder.CreateGround(
+        name,
+        { width, height: 320, subdivisionsX: 6, subdivisionsY: 48, updatable: true },
+        scene
+      );
+      const positions = strip.getVerticesData(VertexBuffer.PositionKind);
+      if (positions) {
+        for (let i = 0; i < positions.length; i += 3) {
+          const localX = positions[i];
+          const z = positions[i + 2];
+          // Periodic over 320m so chunks join seamlessly!
+          const cx = baseX + Math.sin((z / 320) * Math.PI * 2 + phase) * amp;
+          const worldX = localX + cx;
+          // Hug exact sculpted snow terrain height so road & river never clip or float!
+          const groundY = Math.sin(worldX * 0.16) * Math.cos(z * 0.06) * 0.2;
+          positions[i] = worldX;
+          positions[i + 1] = groundY + yOffset;
+        }
+        strip.updateVerticesData(VertexBuffer.PositionKind, positions);
+        strip.createNormals(true);
+      }
+      strip.material = mat;
+      strip.receiveShadows = true;
+      strip.parent = this.root;
+      return strip;
+    };
+
+    for (let c = 0; c < 2; c++) {
+      const road = buildWindingStrip(`cobbleChunk_${c}`, -3.5, 8.6, 0.11, 3.6, 0, roadMat);
+      road.position.z = c * 320;
+      this.cobbleRoadChunks.push(road);
+
+      const riv = buildWindingStrip(`riverChunk_${c}`, 16.5, 7.2, 0.09, 3.0, 1.4, iceMat);
+      riv.position.z = c * 320;
+      this.riverChunks.push(riv);
+    }
 
     // Horizon backdrop (Sky dome, Moon + Halo, Twilight Clouds, Silky Aurora, Alpine Mountains)
     this.horizonGroup = new TransformNode('horizonGroup', scene);
@@ -276,25 +323,28 @@ export class SnowflakeVillage {
     skyDome.material = skyMat;
     skyDome.parent = this.horizonGroup;
 
-    // Large Iconic Cratered Full Moon + Layered Soft Halo (positioned clearly in upper vista!)
+    // Large Iconic Cratered Full Moon — emissiveColor MUST be Black so it doesn't add white on top of emissiveTexture!
     const moonMat = new StandardMaterial('craterMoonMat', this.scene);
     moonMat.emissiveTexture = this.textures.moon;
+    moonMat.opacityTexture = this.textures.moon;
+    moonMat.emissiveColor = Color3.Black();
     moonMat.diffuseColor = Color3.Black();
     moonMat.disableLighting = true;
     moonMat.fogEnabled = false;
-    const moon = MeshBuilder.CreateSphere('winterMoon', { diameter: 34, segments: 24 }, this.scene);
-    moon.position.set(-48, 76, 255);
+    const moon = MeshBuilder.CreateDisc('winterMoon', { radius: 17.5, tessellation: 44 }, this.scene);
+    moon.position.set(-48, 76, 252);
     moon.material = moonMat;
     moon.parent = this.horizonGroup;
 
     const haloMat = new StandardMaterial('moonHaloMat', this.scene);
     haloMat.emissiveTexture = this.textures.moonHalo;
     haloMat.opacityTexture = this.textures.moonHalo;
+    haloMat.emissiveColor = Color3.Black();
     haloMat.diffuseColor = Color3.Black();
     haloMat.disableLighting = true;
     haloMat.fogEnabled = false;
-    haloMat.alpha = 0.88;
-    const haloDisc = MeshBuilder.CreateDisc('moonHaloDisc', { radius: 42, tessellation: 24 }, this.scene);
+    haloMat.alpha = 0.72;
+    const haloDisc = MeshBuilder.CreateDisc('moonHaloDisc', { radius: 42, tessellation: 28 }, this.scene);
     haloDisc.position.set(-48, 76, 258);
     haloDisc.material = haloMat;
     haloDisc.parent = this.horizonGroup;
@@ -311,15 +361,25 @@ export class SnowflakeVillage {
     cloudMat.fogEnabled = false;
 
     const cloudSpecs = [
-      { x: -120, y: 54, z: 225, w: 140, h: 56 },
-      { x: -18, y: 46, z: 235, w: 155, h: 62 },
-      { x: 96, y: 58, z: 220, w: 165, h: 66 },
-      { x: 165, y: 48, z: 210, w: 145, h: 58 }
+      { x: -125, y: 54, z: 225, w: 145, h: 52, crimson: false },
+      { x: -22, y: 46, z: 235, w: 155, h: 56, crimson: false },
+      { x: 96, y: 58, z: 220, w: 168, h: 60, crimson: true },
+      { x: 165, y: 48, z: 210, w: 152, h: 54, crimson: true }
     ];
+    const crimsonCloudMat = new StandardMaterial('krampusCloudMat', this.scene);
+    crimsonCloudMat.emissiveTexture = this.textures.twilightCloud;
+    crimsonCloudMat.opacityTexture = this.textures.twilightCloud;
+    crimsonCloudMat.emissiveColor = new Color3(0.75, 0.24, 0.48);
+    crimsonCloudMat.diffuseColor = Color3.Black();
+    crimsonCloudMat.alpha = 0.42;
+    crimsonCloudMat.backFaceCulling = false;
+    crimsonCloudMat.disableLighting = true;
+    crimsonCloudMat.fogEnabled = false;
+
     cloudSpecs.forEach((c, idx) => {
       const plane = MeshBuilder.CreatePlane(`twilightCloud_${idx}`, { width: c.w, height: c.h }, this.scene);
       plane.position.set(c.x, c.y, c.z);
-      plane.material = cloudMat;
+      plane.material = c.crimson ? crimsonCloudMat : cloudMat;
       plane.parent = this.horizonGroup;
       this.cloudLayers.push(plane);
     });
@@ -565,11 +625,17 @@ export class SnowflakeVillage {
     chimneyMat.diffuseTexture = this.textures.chimneyBrick;
     chimneyMat.emissiveColor = new Color3(0.08, 0.04, 0.04);
 
-    // Cottage Main Body
+    // Cottage Main Body + Warm Golden Window Light Pool Spilling onto Snow!
     const base = MeshBuilder.CreateBox(`houseBase_${id}`, { width: 7.6, height: 5.4, depth: 7.0 }, this.scene);
     base.position.y = 2.7;
     base.material = wallMat;
     base.parent = hRoot;
+
+    const snowSpill = MeshBuilder.CreateDisc(`houseSnowSpill_${id}`, { radius: 8.4, tessellation: 18 }, this.scene);
+    snowSpill.rotation.x = Math.PI / 2;
+    snowSpill.position.set(0, 0.18, 0.6);
+    snowSpill.material = this.cottageGlowMat;
+    snowSpill.parent = hRoot;
 
     // Rustic Snow-Dusted Wooden Yard Fence along cottage front & side (storybook og-image.jpg detail!)
     const fenceRail = MeshBuilder.CreateBox(`fenceRail_${id}`, { width: 9.2, height: 0.16, depth: 0.14 }, this.scene);
@@ -667,14 +733,31 @@ export class SnowflakeVillage {
     beaconMesh.material = beaconMat;
     beaconMesh.parent = hRoot;
 
-    // Crisp Glowing Twinkling Star Beacon hovering right over the chimney (just like og-image.jpg!)
+    // Sculpted Twinkling 3D Multi-Ray Christmas Star hovering right above the chimney (no blocky cube!)
     const badgeMat = new StandardMaterial(`badgeMat_${id}`, this.scene);
-    badgeMat.emissiveColor = new Color3(1, 0.82, 0.35);
+    badgeMat.emissiveColor = new Color3(1, 0.85, 0.35);
     badgeMat.disableLighting = true;
-    const badgeMesh = MeshBuilder.CreatePolyhedron(`badge_${id}`, { type: 1, size: 1.15 }, this.scene);
+    const badgeMesh = MeshBuilder.CreateCylinder(
+      `badge_${id}`,
+      { diameterTop: 0.02, diameterBottom: 0.95, height: 2.35, tessellation: 4 },
+      this.scene
+    );
     badgeMesh.position.set(1.7, 12.6, 0.2);
     badgeMesh.material = badgeMat;
     badgeMesh.parent = hRoot;
+
+    const badgeCross = MeshBuilder.CreateCylinder(
+      `badgeCross_${id}`,
+      { diameterTop: 0.02, diameterBottom: 0.95, height: 2.35, tessellation: 4 },
+      this.scene
+    );
+    badgeCross.rotation.z = Math.PI / 2;
+    badgeCross.material = badgeMat;
+    badgeCross.parent = badgeMesh;
+
+    const badgeCore = MeshBuilder.CreateSphere(`badgeCore_${id}`, { diameter: 0.72, segments: 8 }, this.scene);
+    badgeCore.material = badgeMat;
+    badgeCore.parent = badgeMesh;
 
     // HUGE Radiant 8-Point Filipino Capiz-Shell Golden Parol Star Lantern + Swaying Tassels!
     const parolStar = new TransformNode(`houseParol_${id}`, this.scene);
@@ -828,6 +911,11 @@ export class SnowflakeVillage {
     cliffMat.emissiveColor = new Color3(0.05, 0.08, 0.16);
     cliffMat.specularColor = new Color3(0.18, 0.25, 0.38);
 
+    const cliffSnowMat = new StandardMaterial('cliffSnowCapMat', this.scene);
+    cliffSnowMat.diffuseColor = new Color3(0.86, 0.92, 0.99);
+    cliffSnowMat.emissiveColor = new Color3(0.08, 0.12, 0.22);
+    cliffSnowMat.specularColor = new Color3(0.32, 0.42, 0.62);
+
     for (let b = 0; b < 3; b++) {
       const block = new TransformNode(`cliffBlock_${b}`, this.scene);
       block.position.z = b * 140 - 30;
@@ -836,17 +924,30 @@ export class SnowflakeVillage {
       for (const side of [-1, 1]) {
         const cliff = MeshBuilder.CreatePolyhedron(`valleyCliff_${b}_${side}`, { type: 2, size: 11 }, this.scene);
         cliff.scaling = new Vector3(1.5, 1.35, 2.2);
-        cliff.position.set(side * 54, 7.5, side > 0 ? 45 : 95);
+        cliff.position.set(side * 56, 7.5, side > 0 ? 45 : 95);
         cliff.rotation.y = side * 0.45 + b;
         cliff.material = cliffMat;
         cliff.parent = block;
 
-        // Snow-dusted boulders near village edge
-        const boulder = MeshBuilder.CreatePolyhedron(`snowBoulder_${b}_${side}`, { type: 1, size: 2.3 }, this.scene);
-        boulder.scaling = new Vector3(1.4, 0.72, 1.1);
-        boulder.position.set(side * 25.5, 0.8, 30 + b * 25);
+        const cliffCap = MeshBuilder.CreateSphere(`cliffSnowCap_${b}_${side}`, { diameter: 14, segments: 10 }, this.scene);
+        cliffCap.scaling = new Vector3(1.5, 0.55, 2.15);
+        cliffCap.position.set(side * 56, 13.4, side > 0 ? 45 : 95);
+        cliffCap.rotation.y = side * 0.45 + b;
+        cliffCap.material = cliffSnowMat;
+        cliffCap.parent = block;
+
+        // Snow-capped boulders tucked naturally along the pine tree line
+        const boulder = MeshBuilder.CreatePolyhedron(`snowBoulder_${b}_${side}`, { type: 1, size: 2.1 }, this.scene);
+        boulder.scaling = new Vector3(1.35, 0.72, 1.05);
+        boulder.position.set(side * 30.5, 0.8, 30 + b * 25);
         boulder.material = cliffMat;
         boulder.parent = block;
+
+        const boulderCap = MeshBuilder.CreateSphere(`boulderCap_${b}_${side}`, { diameter: 2.5, segments: 8 }, this.scene);
+        boulderCap.scaling = new Vector3(1.25, 0.36, 0.96);
+        boulderCap.position.set(side * 30.5, 1.55, 30 + b * 25);
+        boulderCap.material = cliffSnowMat;
+        boulderCap.parent = block;
       }
 
       this.cliffBlocks.push(block);
@@ -910,8 +1011,12 @@ export class SnowflakeVillage {
     this.groundChunks.forEach((chunk, idx) => {
       chunk.position.z = idx * 320;
     });
-    this.cobbleRoad.position.z = 120;
-    this.river.position.z = 120;
+    this.cobbleRoadChunks.forEach((chunk, idx) => {
+      chunk.position.z = idx * 320;
+    });
+    this.riverChunks.forEach((chunk, idx) => {
+      chunk.position.z = idx * 320;
+    });
     this.horizonGroup.position.z = 0;
     for (let b = 0; b < this.pineBlocks.length; b++) {
       this.pineBlocks[b].position.z = b * 120 - 40;
@@ -976,8 +1081,12 @@ export class SnowflakeVillage {
         chunk.position.z += 640;
       }
     }
-    this.cobbleRoad.position.z = sleighZ + 120;
-    this.river.position.z = sleighZ + 120;
+    for (const chunk of this.cobbleRoadChunks) {
+      if (chunk.position.z < sleighZ - 190) chunk.position.z += 640;
+    }
+    for (const chunk of this.riverChunks) {
+      if (chunk.position.z < sleighZ - 190) chunk.position.z += 640;
+    }
     this.horizonGroup.position.z = sleighZ;
     this.snowEmitter.position.set(0, 0, sleighZ + 12);
 

@@ -140,37 +140,76 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     skyDome.update();
   }
 
-  // 2. Cratered Realistic Full Moon
-  const moon = track(new DynamicTexture('moonTex', 256, scene, true));
+  // 2. High-Contrast Painterly Full Moon (crisp lunar maria & craters, mapped 1:1 to moon disc!)
+  const moon = track(new DynamicTexture('moonTex', 512, scene, true));
   {
     const ctx = moon.getContext();
-    const g = ctx.createRadialGradient(112, 108, 12, 128, 128, 128);
-    g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.68, '#e3eefc');
-    g.addColorStop(1, '#9cb6d9');
+    ctx.clearRect(0, 0, 512, 512);
+    // Circular soft moon body with subtle limb shading
+    const g = ctx.createRadialGradient(212, 206, 22, 256, 256, 248);
+    g.addColorStop(0, '#eef6ff');
+    g.addColorStop(0.55, '#cfe0f5');
+    g.addColorStop(0.86, '#9cb8dc');
+    g.addColorStop(0.97, '#7594bf');
+    g.addColorStop(1, 'rgba(117, 148, 191, 0)');
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 256, 256);
+    ctx.beginPath();
+    ctx.arc(256, 256, 248, 0, Math.PI * 2);
+    ctx.fill();
 
-    const craters: [number, number, number, number][] = [
-      [84, 92, 28, 0.2],
-      [152, 78, 36, 0.16],
-      [136, 154, 30, 0.2],
-      [68, 152, 20, 0.17],
-      [178, 134, 18, 0.14],
-      [112, 118, 14, 0.12],
-      [118, 60, 16, 0.14],
-      [96, 178, 24, 0.16]
+    // Clip maria & craters inside moon circle
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(256, 256, 244, 0, Math.PI * 2);
+    ctx.clip();
+
+    // Iconic lunar seas (maria) — bold enough to read clearly at sky distance!
+    const maria: [number, number, number, number][] = [
+      [168, 182, 74, 0.56],
+      [318, 158, 86, 0.5],
+      [292, 312, 78, 0.58],
+      [148, 320, 56, 0.5],
+      [372, 272, 48, 0.46],
+      [234, 246, 44, 0.44],
+      [242, 118, 42, 0.42],
+      [196, 376, 54, 0.48],
+      [340, 214, 42, 0.42]
     ];
-    for (const [cx, cy, r, alpha] of craters) {
-      const cg = ctx.createRadialGradient(cx - r * 0.2, cy - r * 0.2, r * 0.1, cx, cy, r);
-      cg.addColorStop(0, `rgba(98, 124, 165, ${alpha})`);
-      cg.addColorStop(0.85, `rgba(122, 145, 182, ${alpha * 0.65})`);
-      cg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    for (const [cx, cy, r, alpha] of maria) {
+      const cg = ctx.createRadialGradient(cx - r * 0.16, cy - r * 0.16, r * 0.08, cx, cy, r);
+      cg.addColorStop(0, `rgba(56, 80, 122, ${alpha})`);
+      cg.addColorStop(0.72, `rgba(82, 108, 152, ${alpha * 0.72})`);
+      cg.addColorStop(1, 'rgba(120, 150, 195, 0)');
       ctx.fillStyle = cg;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Crisp rim-lit impact craters (Tycho-style rays + bright rims)
+    const craters: [number, number, number][] = [
+      [205, 368, 20],
+      [145, 232, 16],
+      [344, 336, 18],
+      [286, 198, 14],
+      [192, 140, 13],
+      [376, 195, 12],
+      [252, 294, 11]
+    ];
+    for (const [cx, cy, r] of craters) {
+      ctx.strokeStyle = 'rgba(242, 250, 255, 0.58)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(68, 92, 136, 0.34)';
+      ctx.beginPath();
+      ctx.arc(cx + 2, cy + 2, r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    moon.hasAlpha = true;
     moon.update();
   }
 
@@ -211,27 +250,33 @@ export function createProceduralTextures(scene: Scene): ProceduralTexturePack {
     auroraCurtain.update();
   }
 
-  // 5. Painterly Backlit Twilight Cloud Wisp (frames Moon, Aurora & Krampus Storm!)
+  // 5. Layered Wispy Moonlit Twilight Cloud Bank (natural silhouettes, no round blobs!)
   const twilightCloud = track(new DynamicTexture('twilightCloudTex', { width: 512, height: 256 }, scene, false));
   {
     const ctx = twilightCloud.getContext();
     ctx.clearRect(0, 0, 512, 256);
-    const puffs: [number, number, number, number][] = [
-      [135, 145, 95, 0.55],
-      [220, 118, 115, 0.72],
-      [310, 126, 108, 0.68],
-      [388, 152, 84, 0.52],
-      [256, 158, 130, 0.65]
+    const puffs: [number, number, number, number, number][] = [
+      [105, 172, 92, 42, 0.55],
+      [182, 148, 108, 48, 0.72],
+      [268, 136, 122, 52, 0.78],
+      [355, 152, 105, 46, 0.68],
+      [424, 176, 78, 36, 0.5],
+      [230, 178, 145, 44, 0.62]
     ];
-    for (const [cx, cy, r, a] of puffs) {
-      const g = ctx.createRadialGradient(cx, cy - r * 0.22, r * 0.12, cx, cy, r);
-      g.addColorStop(0, `rgba(170, 205, 245, ${a * 0.68})`);
-      g.addColorStop(0.45, `rgba(74, 108, 168, ${a * 0.55})`);
-      g.addColorStop(1, 'rgba(20, 35, 72, 0)');
+    for (const [cx, cy, rx, ry, a] of puffs) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, ry / rx);
+      const g = ctx.createRadialGradient(0, -rx * 0.25, rx * 0.08, 0, 0, rx);
+      g.addColorStop(0, `rgba(182, 218, 255, ${a * 0.45})`);
+      g.addColorStop(0.45, `rgba(54, 82, 138, ${a * 0.58})`);
+      g.addColorStop(0.82, `rgba(22, 36, 76, ${a * 0.34})`);
+      g.addColorStop(1, 'rgba(12, 22, 52, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     }
     twilightCloud.hasAlpha = true;
     twilightCloud.update();
