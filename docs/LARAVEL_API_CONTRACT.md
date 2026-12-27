@@ -1,8 +1,8 @@
 # Laravel PHP Backend API Contract — Santa's Delivery Nightmare 3D
 
-This document provides the exact **Laravel 11/12 PHP** backend specification matching `src/services/LaravelApiClient.ts`.
+This document provides the exact **Laravel 11/12/13 PHP** backend specification matching `frontend/src/services/LaravelApiClient.ts`.
 
-Once your Laravel API is deployed, simply set `VITE_API_BASE_URL=https://your-laravel-api.com` in Vercel (or `.env.local`) and the game automatically switches from Device Leaderboard mode to the **Live Laravel PHP Global Leaderboard**.
+Once your Laravel API is deployed, simply set `VITE_API_BASE_URL=https://your-laravel-api.com` in Vercel (with Root Directory set to `frontend`) or `frontend/.env.local`, and the game automatically switches from Device Leaderboard mode to the **Live Laravel PHP Global Leaderboard**.
 
 ---
 
