@@ -218,6 +218,8 @@ export class RunManager {
       victory,
       score: this.score,
       deliveries: this.deliveries,
+      perfects: this.perfects,
+      parolDeliveries: this.parolDeliveries,
       krampusBanishes: this.krampusBanishes
     });
 

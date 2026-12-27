@@ -1,4 +1,4 @@
-export type MissionId = 'ch1_lv1' | 'ch1_lv2' | 'ch1_lv3' | 'endless';
+export type MissionId = 'ch1_lv1' | 'ch1_lv2' | 'ch1_lv3' | 'endless' | 'daily';
 
 export type WeatherMode = 'clear_aurora' | 'blizzard' | 'krampus_storm';
 
@@ -115,9 +115,41 @@ export const MISSIONS: MissionDefinition[] = [
     starThresholds: [3000, 7500, 14000],
     baseCoins: 120,
     baseXp: 160
+  },
+  {
+    id: 'daily',
+    chapter: 0,
+    index: 98,
+    title: 'Daily Challenge',
+    subtitle: 'UTC Seeded Daily Rotation',
+    description:
+      'Same weather, wind, and Krampus modifiers for every builder today! Earn bonus Workshop Coins and post on the Daily Leaderboard.',
+    isEndless: false,
+    durationSec: 105,
+    targetDeliveries: 9,
+    baseSpeed: 33,
+    weather: 'blizzard',
+    maxWindStrength: 9.2,
+    skyMineDensity: 0.52,
+    krampusEnabled: true,
+    krampusFirstAtSec: 20,
+    krampusIntervalSec: 38,
+    starThresholds: [3800, 6800, 10500],
+    baseCoins: 200,
+    baseXp: 240
   }
 ];
 
+let dynamicDailyOverride: Partial<MissionDefinition> | null = null;
+
+export function applyDailyChallengeOverride(override: Partial<MissionDefinition>): void {
+  dynamicDailyOverride = override;
+}
+
 export function getMissionById(id: MissionId): MissionDefinition {
-  return MISSIONS.find((m) => m.id === id) ?? MISSIONS[0];
+  const base = MISSIONS.find((m) => m.id === id) ?? MISSIONS[0];
+  if (id === 'daily' && dynamicDailyOverride) {
+    return { ...base, ...dynamicDailyOverride };
+  }
+  return base;
 }

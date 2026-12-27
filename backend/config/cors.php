@@ -20,7 +20,7 @@ return [
         '#^http://192\.168\.\d+\.\d+:(5173|5174)$#',
     ],
 
-    'allowed_headers' => ['Content-Type', 'Accept', 'X-Requested-With', 'Idempotency-Key'],
+    'allowed_headers' => ['Content-Type', 'Accept', 'Authorization', 'X-Requested-With', 'Idempotency-Key'],
 
     'exposed_headers' => [],
 

@@ -24,7 +24,7 @@ class SubmitLeaderboardRequest extends FormRequest
     {
         return [
             'callsign' => ['required', 'string', 'min:2', 'max:20', 'regex:/^[A-Za-z0-9 _-]+$/'],
-            'mode' => ['required', 'in:ch1_lv1,ch1_lv2,ch1_lv3,endless'],
+            'mode' => ['required', 'in:ch1_lv1,ch1_lv2,ch1_lv3,endless,daily'],
             'score' => ['required', 'integer', 'min:0', 'max:250000'],
             'duration_sec' => ['required', 'integer', 'min:5', 'max:3600'],
             'deliveries' => ['required', 'integer', 'min:0', 'max:600'],

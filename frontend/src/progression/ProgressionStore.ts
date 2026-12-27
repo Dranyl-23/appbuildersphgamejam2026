@@ -1,10 +1,13 @@
 import { GAME_CONFIG } from '../app/GameConfig';
+import { getUtcPeriodKey, type BountyDefinition } from '../data/bounties';
 import { getMissionById, type MissionId } from '../data/missions';
 import { canUnlockSkill, getSkillById, type SkillId } from '../data/skills';
 import { getSleighById, type SleighDefinition, type SleighId } from '../data/sleighs';
 import type { QualityLevel } from '../core/GameState';
-import type { PlayerProfileState, ProgressionRepository } from '../services/types';
+import type { CloudProfilePayload } from '../services/CloudAuthService';
 import { sanitizeCallsign } from '../services/LaravelApiClient';
+import { createEmptyDailyProgress } from '../services/LocalStorageProgression';
+import type { PlayerProfileState, ProgressionRepository } from '../services/types';
 
 export interface GameplayModifiers {
   sleigh: SleighDefinition;
@@ -48,10 +51,19 @@ export class ProgressionStore {
     this.state = repo.load();
     const lv = computeLevelFromXp(this.state.xp);
     this.state.level = lv.level;
+    this.ensureDailyFresh();
   }
 
   get profile(): Readonly<PlayerProfileState> {
+    this.ensureDailyFresh();
     return this.state;
+  }
+
+  private ensureDailyFresh(): void {
+    const today = getUtcPeriodKey();
+    if (!this.state.dailyProgress || this.state.dailyProgress.periodKey !== today) {
+      this.state.dailyProgress = createEmptyDailyProgress(today);
+    }
   }
 
   onChange(fn: () => void): () => void {
@@ -64,10 +76,33 @@ export class ProgressionStore {
     for (const fn of this.listeners) fn();
   }
 
+  /**
+   * Hydrates authoritative server profile state returned by Laravel Sanctum API.
+   */
+  applyCloudSnapshot(cloud: CloudProfilePayload, claimedBounties?: string[]): void {
+    this.ensureDailyFresh();
+    this.state.callsign = sanitizeCallsign(cloud.callsign);
+    this.state.xp = Math.max(0, Math.floor(cloud.xp));
+    this.state.level = computeLevelFromXp(this.state.xp).level;
+    this.state.coins = Math.max(0, Math.floor(cloud.coins));
+    this.state.unlockedSleighs = Array.from(new Set<SleighId>(['classic', ...(cloud.unlocked_sleighs ?? [])]));
+    this.state.equippedSleigh = this.state.unlockedSleighs.includes(cloud.equipped_sleigh)
+      ? cloud.equipped_sleigh
+      : 'classic';
+    this.state.unlockedSkills = [...(cloud.unlocked_skills ?? [])];
+    this.state.levelRecords = { ...(cloud.level_records ?? {}) };
+    if (Array.isArray(claimedBounties)) {
+      this.state.dailyProgress.claimedBounties = Array.from(
+        new Set([...this.state.dailyProgress.claimedBounties, ...claimedBounties])
+      );
+    }
+    this.commit();
+  }
+
   getTotalStars(): number {
     let stars = 0;
     for (const [id, rec] of Object.entries(this.state.levelRecords)) {
-      if (id !== 'endless' && rec) {
+      if (id !== 'endless' && id !== 'daily' && rec) {
         stars += rec.bestStars;
       }
     }
@@ -121,6 +156,31 @@ export class ProgressionStore {
     return true;
   }
 
+  getBountyProgressValue(bounty: BountyDefinition): number {
+    this.ensureDailyFresh();
+    if (bounty.metric === 'deliveries') return this.state.dailyProgress.deliveries;
+    if (bounty.metric === 'perfects') return this.state.dailyProgress.perfects;
+    return this.state.dailyProgress.parolDeliveries;
+  }
+
+  isBountyClaimed(bountyId: string): boolean {
+    this.ensureDailyFresh();
+    return this.state.dailyProgress.claimedBounties.includes(bountyId);
+  }
+
+  claimBounty(bounty: BountyDefinition): boolean {
+    this.ensureDailyFresh();
+    if (this.isBountyClaimed(bounty.id)) return false;
+    if (this.getBountyProgressValue(bounty) < bounty.target) return false;
+
+    this.state.dailyProgress.claimedBounties = [...this.state.dailyProgress.claimedBounties, bounty.id];
+    this.state.coins += bounty.coins;
+    this.state.xp += bounty.xp;
+    this.state.level = computeLevelFromXp(this.state.xp).level;
+    this.commit();
+    return true;
+  }
+
   setCallsign(name: string): void {
     this.state.callsign = sanitizeCallsign(name);
     this.commit();
@@ -146,6 +206,8 @@ export class ProgressionStore {
     victory: boolean;
     score: number;
     deliveries: number;
+    perfects?: number;
+    parolDeliveries?: number;
     krampusBanishes: number;
   }): {
     starsEarned: number;
@@ -155,6 +217,7 @@ export class ProgressionStore {
     newLevel: number;
     isNewBest: boolean;
   } {
+    this.ensureDailyFresh();
     const mission = getMissionById(params.missionId);
     let starsEarned = 0;
     if (params.victory || mission.isEndless) {
@@ -183,6 +246,11 @@ export class ProgressionStore {
     this.state.coins += coinsEarned;
     const levelInfo = computeLevelFromXp(this.state.xp);
     this.state.level = levelInfo.level;
+
+    // Accumulate Tonight's Bounties progress
+    this.state.dailyProgress.deliveries += Math.max(0, params.deliveries);
+    this.state.dailyProgress.perfects += Math.max(0, params.perfects ?? 0);
+    this.state.dailyProgress.parolDeliveries += Math.max(0, params.parolDeliveries ?? 0);
 
     this.state.levelRecords[params.missionId] = {
       bestScore: Math.max(prevRecord?.bestScore ?? 0, params.score),

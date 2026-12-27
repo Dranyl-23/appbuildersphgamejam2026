@@ -9,6 +9,14 @@ export interface LevelRecord {
   completions: number;
 }
 
+export interface DailyProgressState {
+  periodKey: string; // YYYY-MM-DD UTC
+  deliveries: number;
+  perfects: number;
+  parolDeliveries: number;
+  claimedBounties: string[];
+}
+
 export interface PlayerProfileState {
   schemaVersion: number;
   callsign: string;
@@ -19,6 +27,7 @@ export interface PlayerProfileState {
   unlockedSleighs: SleighId[];
   unlockedSkills: SkillId[];
   levelRecords: Partial<Record<MissionId, LevelRecord>>;
+  dailyProgress: DailyProgressState;
   quality: QualityLevel;
   reducedShake: boolean;
   muted: boolean;

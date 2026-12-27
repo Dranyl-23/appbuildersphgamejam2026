@@ -1,9 +1,20 @@
-import type { PlayerProfileState, ProgressionRepository } from './types';
+import { getUtcPeriodKey } from '../data/bounties';
 import { SLEIGHS, type SleighId } from '../data/sleighs';
 import { SKILL_TREE_NODES, type SkillId } from '../data/skills';
+import type { DailyProgressState, PlayerProfileState, ProgressionRepository } from './types';
 
 const STORAGE_KEY = 'sdn3d_profile_v1';
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
+
+export function createEmptyDailyProgress(periodKey = getUtcPeriodKey()): DailyProgressState {
+  return {
+    periodKey,
+    deliveries: 0,
+    perfects: 0,
+    parolDeliveries: 0,
+    claimedBounties: []
+  };
+}
 
 export function createDefaultProfile(): PlayerProfileState {
   return {
@@ -11,11 +22,12 @@ export function createDefaultProfile(): PlayerProfileState {
     callsign: 'SantaPH',
     xp: 0,
     level: 1,
-    coins: 90, // Enough to test lighting the first Christmas Skill Tree ornament after 1 run or right away!
+    coins: 90,
     equippedSleigh: 'classic',
     unlockedSleighs: ['classic'],
     unlockedSkills: [],
     levelRecords: {},
+    dailyProgress: createEmptyDailyProgress(),
     quality: 'medium',
     reducedShake: false,
     muted: false
@@ -53,6 +65,21 @@ export class LocalStorageProgression implements ProgressionRepository {
           ? parsed.quality
           : 'medium';
 
+      const todayKey = getUtcPeriodKey();
+      const rawDaily = parsed.dailyProgress;
+      const dailyProgress: DailyProgressState =
+        rawDaily && rawDaily.periodKey === todayKey
+          ? {
+              periodKey: todayKey,
+              deliveries: Math.max(0, Math.floor(Number(rawDaily.deliveries) || 0)),
+              perfects: Math.max(0, Math.floor(Number(rawDaily.perfects) || 0)),
+              parolDeliveries: Math.max(0, Math.floor(Number(rawDaily.parolDeliveries) || 0)),
+              claimedBounties: Array.isArray(rawDaily.claimedBounties)
+                ? rawDaily.claimedBounties.filter((b): b is string => typeof b === 'string')
+                : []
+            }
+          : createEmptyDailyProgress(todayKey);
+
       return {
         schemaVersion: SCHEMA_VERSION,
         callsign:
@@ -73,6 +100,7 @@ export class LocalStorageProgression implements ProgressionRepository {
         unlockedSkills,
         levelRecords:
           parsed.levelRecords && typeof parsed.levelRecords === 'object' ? parsed.levelRecords : {},
+        dailyProgress,
         quality,
         reducedShake: Boolean(parsed.reducedShake),
         muted: Boolean(parsed.muted)

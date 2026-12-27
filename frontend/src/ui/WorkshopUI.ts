@@ -12,7 +12,7 @@ export class WorkshopUI {
   constructor(
     private readonly progression: ProgressionStore,
     private readonly onPreviewSkin: (skin: SleighDefinition) => void,
-    private readonly onUnlockSfx: () => void,
+    private readonly onSleighAction: (id: SleighId) => void,
     private readonly onBack: () => void
   ) {
     this.element = document.createElement('div');
@@ -135,7 +135,7 @@ export class WorkshopUI {
     });
     this.element.querySelector('[data-act="action"]')?.addEventListener('click', () => {
       if (this.progression.unlockOrEquipSleigh(this.previewSleighId)) {
-        this.onUnlockSfx();
+        this.onSleighAction(this.previewSleighId);
         this.render();
       }
     });

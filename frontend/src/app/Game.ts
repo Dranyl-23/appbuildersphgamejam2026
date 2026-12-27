@@ -10,7 +10,7 @@ import '@babylonjs/core/Layers/effectLayerSceneComponent';
 import { SoundEngine } from '../audio/SoundEngine';
 import { EventBus } from '../core/EventBus';
 import { GameStateMachine, type QualityLevel } from '../core/GameState';
-import type { MissionId } from '../data/missions';
+import { applyDailyChallengeOverride, type MissionId } from '../data/missions';
 import { getSleighById } from '../data/sleighs';
 import { KrampusAI } from '../enemies/KrampusAI';
 import { SnowflakeVillage } from '../environment/SnowflakeVillage';
@@ -22,8 +22,10 @@ import { CameraController } from '../player/CameraController';
 import { FlightController, type FlightInputState } from '../player/FlightController';
 import { buildSleighRig, type SleighRig } from '../player/SleighBuilder';
 import { ProgressionStore } from '../progression/ProgressionStore';
+import { CloudAuthService } from '../services/CloudAuthService';
 import { LaravelApiClient } from '../services/LaravelApiClient';
 import { LocalStorageProgression } from '../services/LocalStorageProgression';
+import { AccountModalUI } from '../ui/AccountModal';
 import { CampaignMapUI } from '../ui/CampaignMap';
 import { ChristmasSkillTreeUI } from '../ui/ChristmasSkillTree';
 import { GameHUD } from '../ui/GameHUD';
@@ -41,6 +43,7 @@ export class Game {
   private readonly sound = new SoundEngine();
   private readonly progression: ProgressionStore;
   private readonly leaderboard: LaravelApiClient;
+  private readonly cloudAuth: CloudAuthService;
 
   private readonly village: SnowflakeVillage;
   private readonly sleighRig: SleighRig;
@@ -59,6 +62,7 @@ export class Game {
   private readonly hudUI: GameHUD;
   private readonly mobileUI: MobileControlsUI;
   private readonly resultsUI: ResultsScreenUI;
+  private readonly accountModalUI: AccountModalUI;
 
   private readonly keysDown = new Set<string>();
   private totalTime = 0;
@@ -70,6 +74,7 @@ export class Game {
   ) {
     this.progression = new ProgressionStore(new LocalStorageProgression());
     this.leaderboard = new LaravelApiClient();
+    this.cloudAuth = new CloudAuthService();
     this.sound.setMuted(this.progression.profile.muted);
 
     this.engine = new Engine(canvas, true, {
@@ -79,7 +84,6 @@ export class Game {
     });
     this.scene = new Scene(this.engine);
 
-    // Night Sky + Warm Moonlight + Rim Lighting
     const hemi = new HemisphericLight('hemiLight', new Vector3(0, 1, 0), this.scene);
     hemi.intensity = 0.72;
     hemi.diffuse = new Color3(0.75, 0.88, 1.0);
@@ -89,14 +93,12 @@ export class Game {
     dir.intensity = 0.85;
     dir.diffuse = new Color3(0.92, 0.94, 1.0);
 
-    // Restrained GlowLayer so Rudolph's nose, Aurora, Parol stars, and Gold Drop Halo pop!
     this.glowLayer = new GlowLayer('magicGlow', this.scene, {
       mainTextureFixedSize: 256,
       blurKernelSize: 28
     });
     this.glowLayer.intensity = 0.65;
 
-    // 3D Subsystems
     this.village = new SnowflakeVillage(this.scene);
     this.sleighRig = buildSleighRig(this.scene, getSleighById(this.progression.profile.equippedSleigh));
     this.sleighRig.setInventoryPreview(['red_star', 'green_ribbon', 'blue_snowflake', 'golden_parol']);
@@ -123,8 +125,13 @@ export class Game {
       this.krampus
     );
 
-    // UI Screens
-    this.mainMenuUI = new MainMenuUI(this.progression, this.leaderboard, {
+    this.accountModalUI = new AccountModalUI(this.progression, this.cloudAuth, () => {
+      this.sleighRig.setSkin(getSleighById(this.progression.profile.equippedSleigh));
+      this.mainMenuUI.render();
+      if (this.state.screen === 'CAMPAIGN_MAP') this.campaignUI.render();
+    });
+
+    this.mainMenuUI = new MainMenuUI(this.progression, this.leaderboard, this.cloudAuth, {
       onQuickPlay: () => {
         this.sound.unlock();
         this.sound.playUiClick();
@@ -140,6 +147,11 @@ export class Game {
         this.sound.playUiClick();
         this.state.transition('CAMPAIGN_MAP');
       },
+      onOpenDaily: () => {
+        this.sound.unlock();
+        this.sound.playUiClick();
+        this.startMission('daily');
+      },
       onOpenEndless: () => {
         this.sound.unlock();
         this.sound.playUiClick();
@@ -154,6 +166,11 @@ export class Game {
         this.sound.unlock();
         this.sound.playUiClick();
         this.state.transition('WORKSHOP');
+      },
+      onOpenAccount: () => {
+        this.sound.unlock();
+        this.sound.playUiClick();
+        this.accountModalUI.open();
       },
       onToggleMute: () => {
         this.sound.unlock();
@@ -186,6 +203,16 @@ export class Game {
         this.sound.playUiClick();
         this.startMission(id);
       },
+      async (bounty) => {
+        if (this.progression.claimBounty(bounty)) {
+          this.sound.playGiftPickup(true);
+          const cloudProfile = await this.cloudAuth.claimBountyCloud(bounty.id);
+          if (cloudProfile) {
+            this.progression.applyCloudSnapshot(cloudProfile, [bounty.id]);
+          }
+          this.mainMenuUI.render();
+        }
+      },
       () => {
         this.sound.playUiClick();
         this.state.transition('MENU');
@@ -194,7 +221,12 @@ export class Game {
 
     this.skillTreeUI = new ChristmasSkillTreeUI(
       this.progression,
-      () => this.sound.playGiftPickup(true),
+      (skillId) => {
+        this.sound.playGiftPickup(true);
+        void this.cloudAuth.unlockSkillCloud(skillId).then((cloud) => {
+          if (cloud) this.progression.applyCloudSnapshot(cloud);
+        });
+      },
       () => {
         this.sound.playUiClick();
         this.state.transition('MENU');
@@ -204,7 +236,12 @@ export class Game {
     this.workshopUI = new WorkshopUI(
       this.progression,
       (skin) => this.sleighRig.setSkin(skin),
-      () => this.sound.playGiftPickup(true),
+      (sleighId) => {
+        this.sound.playGiftPickup(true);
+        void this.cloudAuth.sleighActionCloud(sleighId).then((cloud) => {
+          if (cloud) this.progression.applyCloudSnapshot(cloud);
+        });
+      },
       () => {
         this.sound.playUiClick();
         this.state.transition('MENU');
@@ -258,10 +295,10 @@ export class Game {
       this.workshopUI.element,
       this.hudUI.element,
       this.mobileUI.element,
-      this.resultsUI.element
+      this.resultsUI.element,
+      this.accountModalUI.element
     );
 
-    // Wire EventBus & StateMachine
     this.events.on('hud:update', (snap) => {
       this.hudUI.update(snap);
       this.mobileUI.updateFromHud(snap);
@@ -272,6 +309,23 @@ export class Game {
     this.events.on('run:finished', (summary) => {
       this.state.transition('RESULTS');
       this.resultsUI.show(summary);
+      // Sync run authoritatively to Laravel Sanctum cloud account when signed in
+      if (this.cloudAuth.isAuthenticated) {
+        void this.cloudAuth
+          .syncRun({
+            missionId: summary.missionId,
+            victory: summary.victory,
+            score: summary.score,
+            durationSec: summary.durationSec,
+            deliveries: summary.deliveries,
+            perfects: summary.perfects,
+            maxCombo: summary.maxCombo,
+            krampusBanishes: summary.krampusBanishes
+          })
+          .then((cloud) => {
+            if (cloud) this.progression.applyCloudSnapshot(cloud);
+          });
+      }
     });
 
     this.state.onChange((next) => this.syncScreens(next));
@@ -279,7 +333,37 @@ export class Game {
     this.syncScreens('MENU');
     this.bindInputs();
 
+    // Hydrate UTC Daily Challenge + optional existing Sanctum cloud session asynchronously
+    void this.hydrateLiveServices();
+
     this.engine.runRenderLoop(() => this.tick());
+  }
+
+  private async hydrateLiveServices(): Promise<void> {
+    const manifest = await this.cloudAuth.fetchDailyManifest();
+    const d = manifest.daily_challenge;
+    applyDailyChallengeOverride({
+      title: `Daily: ${d.title}`,
+      description: d.modifier,
+      weather: d.weather,
+      baseSpeed: d.base_speed,
+      maxWindStrength: d.max_wind,
+      skyMineDensity: d.sky_mine_density,
+      krampusEnabled: d.krampus_enabled,
+      targetDeliveries: d.target_deliveries,
+      durationSec: d.duration_sec
+    });
+    this.mainMenuUI.setDailyManifest(manifest);
+    this.campaignUI.setDailyManifest(manifest);
+
+    if (this.cloudAuth.isAuthenticated) {
+      const me = await this.cloudAuth.fetchMe();
+      if (me.ok && me.profile) {
+        this.progression.applyCloudSnapshot(me.profile, me.claimedBounties);
+        this.sleighRig.setSkin(getSleighById(this.progression.profile.equippedSleigh));
+        this.mainMenuUI.render();
+      }
+    }
   }
 
   private applyQuality(quality: QualityLevel): void {
@@ -291,6 +375,7 @@ export class Game {
 
   private startMission(id: MissionId): void {
     this.resultsUI.hide();
+    this.accountModalUI.close();
     this.state.transition('PLAYING');
     this.runManager.startRun(id);
   }
@@ -367,11 +452,10 @@ export class Game {
       this.keysDown.delete(e.code);
     });
 
-    // Mouse Click to Drop Gift / Right-Click for Snow Shield Pulse on canvas
     this.canvas.addEventListener('pointerdown', (e) => {
       this.sound.unlock();
       if (this.state.screen !== 'PLAYING') return;
-      if (e.pointerType === 'touch') return; // handled by MobileControlsUI
+      if (e.pointerType === 'touch') return;
       if (e.button === 0) {
         this.runManager.triggerDropGift();
       } else if (e.button === 2) {
@@ -389,7 +473,6 @@ export class Game {
     if (this.keysDown.has('KeyW') || this.keysDown.has('ArrowUp')) steerY += 1;
     if (this.keysDown.has('KeyS') || this.keysDown.has('ArrowDown')) steerY -= 1;
 
-    // Combine gracefully with Mobile virtual joystick
     if (Math.abs(this.mobileUI.state.steerX) > 0.05) steerX = this.mobileUI.state.steerX;
     if (Math.abs(this.mobileUI.state.steerY) > 0.05) steerY = this.mobileUI.state.steerY;
 
@@ -412,7 +495,6 @@ export class Game {
     if (this.state.screen === 'PLAYING') {
       this.runManager.update(dt, this.totalTime, this.sampleFlightInput());
     } else if (this.state.screen !== 'PAUSED') {
-      // Live animated 3D Snowflake Village gliding beneath Santa behind Menus & Workshop!
       const cruiseSpeed = this.state.screen === 'WORKSHOP' ? 4 : 11;
       this.menuCruiseZ += dt * cruiseSpeed;
       const hoverPos = new Vector3(

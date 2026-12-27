@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 
-import { getComboMultiplier } from '../src/app/GameConfig';
+import { GAME_CONFIG, getComboMultiplier } from '../src/app/GameConfig';
+import { buildFallbackDailyManifest } from '../src/data/bounties';
 import { giftMatchesRequest } from '../src/data/gifts';
 import { CHIMNEY_TARGET_Y, computeGiftLaunchVelocity, simulateBallisticArc, stepBallisticState } from '../src/gameplay/Ballistics';
 import { computeLevelFromXp, ProgressionStore } from '../src/progression/ProgressionStore';
@@ -141,5 +142,63 @@ describe('Laravel API client helpers', () => {
       clientVersion: '1.0.0-jam2026'
     });
     expect(cap).toBeGreaterThanOrEqual(8000);
+    expect(GAME_CONFIG.clientVersion.length).toBeGreaterThan(0);
+  });
+});
+
+describe('Daily Challenge manifest, Tonight Bounties & Cloud hydration', () => {
+  it('generates deterministic UTC Daily Challenge manifest for the same date', () => {
+    const a = buildFallbackDailyManifest(new Date('2026-12-28T03:00:00Z'));
+    const b = buildFallbackDailyManifest(new Date('2026-12-28T21:55:00Z'));
+    expect(a.period_key).toBe('2026-12-28');
+    expect(a.daily_challenge.seed).toBe(b.daily_challenge.seed);
+    expect(a.daily_challenge.title).toBe(b.daily_challenge.title);
+    expect(a.bounties.length).toBe(3);
+  });
+
+  it('tracks bounty progress across runs and prevents duplicate claims', () => {
+    const store = new ProgressionStore(new MemoryProgressionRepo());
+    const manifest = buildFallbackDailyManifest();
+    const courierBounty = manifest.bounties.find((b) => b.id === 'deliver_8')!;
+
+    expect(store.claimBounty(courierBounty)).toBe(false);
+
+    store.recordRunResult({
+      missionId: 'ch1_lv1',
+      victory: true,
+      score: 4200,
+      deliveries: 9,
+      perfects: 5,
+      parolDeliveries: 2,
+      krampusBanishes: 0
+    });
+
+    const coinsBefore = store.profile.coins;
+    expect(store.claimBounty(courierBounty)).toBe(true);
+    expect(store.profile.coins).toBe(coinsBefore + courierBounty.coins);
+    // Duplicate claim rejected!
+    expect(store.claimBounty(courierBounty)).toBe(false);
+  });
+
+  it('hydrates cloud snapshot cleanly from Laravel Sanctum payload', () => {
+    const store = new ProgressionStore(new MemoryProgressionRepo());
+    store.applyCloudSnapshot(
+      {
+        callsign: 'CloudSanta',
+        xp: 750,
+        level: 3,
+        coins: 540,
+        equipped_sleigh: 'aurora',
+        unlocked_sleighs: ['classic', 'aurora'],
+        unlocked_skills: ['rudolph_radar', 'afterburner'],
+        level_records: { ch1_lv1: { bestScore: 6200, bestStars: 3, completions: 2 } }
+      },
+      ['deliver_8']
+    );
+
+    expect(store.profile.callsign).toBe('CloudSanta');
+    expect(store.profile.coins).toBe(540);
+    expect(store.profile.equippedSleigh).toBe('aurora');
+    expect(store.isBountyClaimed('deliver_8')).toBe(true);
   });
 });

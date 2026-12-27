@@ -12,7 +12,7 @@ export class ChristmasSkillTreeUI {
 
   constructor(
     private readonly progression: ProgressionStore,
-    private readonly onUnlockSfx: () => void,
+    private readonly onUnlockSkill: (id: SkillId) => void,
     private readonly onBack: () => void
   ) {
     this.element = document.createElement('div');
@@ -142,7 +142,7 @@ export class ChristmasSkillTreeUI {
     });
     this.element.querySelector('[data-act="unlock"]')?.addEventListener('click', () => {
       if (this.progression.unlockSkill(this.selectedSkillId)) {
-        this.onUnlockSfx();
+        this.onUnlockSkill(this.selectedSkillId);
         this.render();
       }
     });

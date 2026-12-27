@@ -28,7 +28,7 @@ class LeaderboardController extends Controller
     public function index(Request $request): JsonResponse
     {
         $rawMode = (string) $request->query('mode', 'endless');
-        $allowedModes = ['endless', 'ch1_lv1', 'ch1_lv2', 'ch1_lv3', 'all'];
+        $allowedModes = ['endless', 'daily', 'ch1_lv1', 'ch1_lv2', 'ch1_lv3', 'all'];
         $mode = in_array($rawMode, $allowedModes, true) ? $rawMode : 'endless';
         $limit = min(max((int) $request->query('limit', 20), 1), 50);
 
