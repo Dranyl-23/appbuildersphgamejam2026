@@ -86,6 +86,7 @@ export class RunManager {
     this.delivery.reset();
     this.delivery.setVisible(true);
     this.hazards.reset(this.mission.skyMineDensity);
+    this.hazards.setVisible(true);
     this.krampus.reset(this.mission.krampusEnabled, this.mission.krampusFirstAtSec, this.mission.krampusIntervalSec);
 
     this.sleighRig.setSkin(this.mods.sleigh);
@@ -107,6 +108,7 @@ export class RunManager {
   stopRun(): void {
     this.active = false;
     this.gifts.setVisible(false);
+    this.hazards.setVisible(false);
     this.delivery.setVisible(false);
     this.delivery.reset();
     this.krampus.reset(false, 999, 999);
@@ -216,6 +218,7 @@ export class RunManager {
     if (!this.active) return;
     this.active = false;
     this.gifts.setVisible(false);
+    this.hazards.setVisible(false);
     this.delivery.setVisible(false);
     this.sound.setMusicIntensity('calm');
 

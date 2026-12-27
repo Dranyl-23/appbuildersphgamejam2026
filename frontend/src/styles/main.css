@@ -1524,6 +1524,7 @@ input:focus-visible,
   display: flex;
   align-items: baseline;
   gap: 8px;
+  white-space: nowrap;
 }
 
 .hud-score-label {
@@ -1562,6 +1563,7 @@ input:focus-visible,
   font-weight: 700;
   color: var(--text-warm);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .hud-metric-inline .ico {
   color: var(--brass-light);
@@ -1914,7 +1916,7 @@ input:focus-visible,
 .touch-joystick-zone {
   position: absolute;
   left: max(14px, env(safe-area-inset-left));
-  bottom: max(84px, env(safe-area-inset-bottom));
+  bottom: calc(96px + env(safe-area-inset-bottom));
   width: 146px;
   height: 146px;
   border-radius: 50%;
@@ -1941,7 +1943,7 @@ input:focus-visible,
 .touch-actions {
   position: absolute;
   right: max(14px, env(safe-area-inset-right));
-  bottom: max(84px, env(safe-area-inset-bottom));
+  bottom: calc(96px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -2331,6 +2333,9 @@ input:focus-visible,
   grid-template-columns: 1fr 1fr;
   gap: 14px;
 }
+.settings-grid > * {
+  min-width: 0;
+}
 
 .settings-card {
   padding: 14px 15px;
@@ -2535,15 +2540,253 @@ input:focus-visible,
   }
 }
 
-@media (max-width: 540px) {
-  .top-profile-bar {
+@media (max-width: 640px) {
+  .hud-top {
+    top: max(8px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    flex-wrap: wrap;
     gap: 6px;
+  }
+  .hud-telemetry-card {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 10px;
+  }
+  .hud-score-block {
+    gap: 6px;
+  }
+  .hud-score-label {
+    font-size: 0.58rem;
+  }
+  .hud-score {
+    font-size: 1.08rem;
+  }
+  .combo-badge {
+    padding: 2px 6px;
+    font-size: 0.66rem;
+  }
+  .hud-metric-inline {
+    gap: 4px;
+    font-size: 0.78rem;
+  }
+  .hud-hearts-row {
+    gap: 3px;
+  }
+  .hud-top .util-btn {
+    min-height: 28px;
+    padding: 4px 8px;
+    font-size: 0.74rem;
+    gap: 4px;
+  }
+  .krampus-alert-bar {
+    top: 96px;
+    max-width: calc(100vw - 20px);
+    white-space: normal;
+    text-align: center;
+    font-size: 0.72rem;
+    padding: 7px 12px;
+  }
+  .toast-feed {
+    top: 140px;
+    width: calc(100vw - 24px);
+  }
+  .target-lock-pill {
+    bottom: calc(236px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 24px);
+    white-space: normal;
+    text-align: center;
+    font-size: 0.72rem;
+    padding: 6px 12px;
+  }
+}
+
+@media (max-width: 560px) {
+  .top-profile-bar {
+    top: max(10px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    gap: 6px;
+  }
+  .profile-strip {
+    width: 100%;
+    max-width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 6px;
+    overflow: hidden;
+  }
+  .level-crest {
+    height: 26px;
+    padding: 0 7px;
+    font-size: 0.7rem;
+    flex-shrink: 0;
+  }
+  .callsign-label {
+    font-size: 0.78rem;
+    padding-right: 0;
+    max-width: 72px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .profile-strip .strip-sep {
+    display: none;
+  }
+  .stat-chip {
+    gap: 3px;
+    font-size: 0.76rem;
+    white-space: nowrap;
+  }
+  .profile-strip .util-btn {
+    padding: 4px 7px;
+    min-height: 28px;
+    font-size: 0.7rem;
+    gap: 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .utility-strip {
+    width: 100%;
+    justify-content: space-between;
+    padding: 4px 6px;
   }
   .utility-strip .util-label {
     display: none;
   }
+
+  .screen-overlay {
+    padding: max(56px, env(safe-area-inset-top)) 10px max(14px, env(safe-area-inset-bottom));
+  }
   .panel-shell {
-    padding: 18px 16px;
+    padding: 16px 12px;
+    gap: 14px;
+    max-height: calc(100vh - 70px);
+  }
+  .settings-shell {
+    padding: 16px 12px;
+  }
+  .settings-card {
+    padding: 12px;
+    min-width: 0;
+  }
+  .keybind-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* Christmas Skill Tree mobile sizing — zero bauble, cost-pip, or label overlap at 375px */
+  .pine-tree-stage {
+    aspect-ratio: auto;
+    height: 560px;
+    min-height: 560px;
+  }
+  .ornament-anchor {
+    gap: 2px;
+  }
+  .ornament-node {
+    width: 38px;
+    height: 38px;
+  }
+  .ornament-node.capstone {
+    width: 44px;
+    height: 44px;
+  }
+  .ornament-node .ico {
+    width: 17px;
+    height: 17px;
+  }
+  .ornament-node.capstone .ico {
+    width: 20px;
+    height: 20px;
+  }
+  .ornament-node::before {
+    top: -5px;
+    width: 11px;
+    height: 5px;
+  }
+  .ornament-node::after {
+    top: 5px;
+    left: 7px;
+    width: 10px;
+    height: 5px;
+  }
+  .ornament-cost-pip {
+    top: -5px;
+    right: -8px;
+    padding: 1px 4px;
+    font-size: 0.54rem;
+  }
+  .ornament-label {
+    padding: 1px 5px;
+    font-size: 0.56rem;
+    line-height: 1.15;
+  }
+
+  /* Mobile Flight Gift Rack & Touch Controls — clean vertical clearance even with 8 slots */
+  .hud-bottom {
+    left: 8px;
+    right: 8px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .gift-rack {
+    max-width: 100%;
+    gap: 4px;
+    padding: 6px;
+    border-radius: 11px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .gift-slot {
+    width: 40px;
+    height: 48px;
+    flex-shrink: 0;
+    gap: 2px;
+    border-radius: 8px;
+  }
+  .gift-slot .ico {
+    width: 16px;
+    height: 16px;
+  }
+  .gift-slot-num {
+    top: 2px;
+    left: 4px;
+    font-size: 0.52rem;
+  }
+  .gift-slot-label {
+    font-size: 0.5rem;
+  }
+  .gift-slot.selected {
+    transform: translateY(-4px) scale(1.04);
+  }
+  .touch-joystick-zone {
+    left: max(12px, env(safe-area-inset-left));
+    bottom: calc(88px + env(safe-area-inset-bottom));
+    width: 124px;
+    height: 124px;
+  }
+  .touch-joystick-knob {
+    width: 48px;
+    height: 48px;
+  }
+  .touch-actions {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(88px + env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+  .touch-action-row {
+    gap: 8px;
+  }
+  .touch-btn {
+    width: 56px;
+    height: 56px;
+    font-size: 0.6rem;
+  }
+  .touch-btn-drop {
+    width: 78px;
+    height: 78px;
+    font-size: 0.7rem;
   }
 }
 

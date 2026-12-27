@@ -170,7 +170,7 @@ export class Game {
     this.gifts = new GiftSystem(this.scene, this.textures);
     this.delivery = new DeliverySystem(this.scene, this.textures);
     this.delivery.setVisible(false);
-    this.hazards = new HazardSystem(this.scene);
+    this.hazards = new HazardSystem(this.scene, this.textures);
     this.krampus = new KrampusAI(this.scene, this.textures);
 
     this.runManager = new RunManager(
