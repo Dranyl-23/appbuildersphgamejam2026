@@ -1,25 +1,28 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { GAME_CONFIG } from '../app/GameConfig';
+import { ARENA_PLAYABLE_RADIUS } from '../environment/SnowflakeVillage';
 import type { GameplayModifiers } from '../progression/ProgressionStore';
 
 export interface FlightInputState {
-  steerX: number; // -1..1
-  steerY: number; // -1..1 (climb/dive — true free 3D altitude!)
+  steerX: number; // -1..1 yaw turn left/right in full 360°!
+  steerY: number; // -1..1 true 3D climb/dive altitude!
   boostHeld: boolean;
   brakeHeld: boolean;
   fireHeld: boolean;
 }
 
 /**
- * High-agility Star Fox-style 3D arcade sleigh flight controller:
- * - True 3D altitude control (no rail auto-leveling! Dive low for 1.5x Daredevil Drops or climb over beams!)
- * - 360° Barrel Roll Evade Dash with brief i-frames + fireball parry deflection window
- * - Smooth boost fuel hysteresis, Snow Shield active pulse & crosswind drift
+ * True 360-Degree Star Fox All-Range Sleigh Flight Controller:
+ * - Full 360° heading yaw steering around the open Filipino Christmas Village Arena (zero corridor rails!)
+ * - Free 3D altitude diving & climbing (skim rooftops below 13.8m for 1.5x LOW-PASS DARE!)
+ * - 360° Barrel Roll Evade Dash along local right vector with i-frames + fireball parry window
+ * - Soft radial mountain boundary turn-assist so you glide smoothly back toward the Barrio Plaza
  */
 export class FlightController {
-  readonly position = new Vector3(0, GAME_CONFIG.flight.defaultY, 0);
-  readonly velocity = new Vector3(0, 0, 34);
+  readonly position = new Vector3(0, GAME_CONFIG.flight.defaultY, -56);
+  readonly velocity = new Vector3(0, 0, 32);
 
+  heading = 0; // Radians: 0 = North (+Z), +PI/2 = East (+X)
   bankAngle = 0;
   pitchAngle = 0;
   boostCharge = 1.0; // 0..1
@@ -28,22 +31,22 @@ export class FlightController {
   shieldCooldownTimer = 0;
   invulnTimer = 0;
 
-  // 360° Barrel Roll Evade state
   barrelRollTimer = 0;
   barrelRollCooldownTimer = 0;
-  barrelRollDir = 1; // -1 left, +1 right
-  barrelRollAngle = 0; // 0..2π visual roll added cleanly onto bodyTilt.rotation.z
+  barrelRollDir = 1;
+  barrelRollAngle = 0;
   private barrelRollImpulseVel = 0;
 
-  private baseForwardSpeed = 33;
-  private smoothSpeedZ = 33;
-  private smoothXVel = 0;
+  private baseForwardSpeed = 32;
+  private smoothSpeed = 32;
+  private smoothYawRate = 0;
   private smoothYVel = 0;
 
   reset(baseForwardSpeed: number): void {
     this.baseForwardSpeed = baseForwardSpeed;
-    this.smoothSpeedZ = baseForwardSpeed;
-    this.position.set(0, GAME_CONFIG.flight.defaultY, 0);
+    this.smoothSpeed = baseForwardSpeed;
+    this.heading = 0;
+    this.position.set(0, GAME_CONFIG.flight.defaultY, -56);
     this.velocity.set(0, 0, baseForwardSpeed);
     this.bankAngle = 0;
     this.pitchAngle = 0;
@@ -57,8 +60,16 @@ export class FlightController {
     this.barrelRollDir = 1;
     this.barrelRollAngle = 0;
     this.barrelRollImpulseVel = 0;
-    this.smoothXVel = 0;
+    this.smoothYawRate = 0;
     this.smoothYVel = 0;
+  }
+
+  getForwardVector(): Vector3 {
+    return new Vector3(Math.sin(this.heading), 0, Math.cos(this.heading));
+  }
+
+  getRightVector(): Vector3 {
+    return new Vector3(Math.cos(this.heading), 0, -Math.sin(this.heading));
   }
 
   setBaseForwardSpeed(speed: number): void {
@@ -70,7 +81,6 @@ export class FlightController {
   }
 
   get isEvading(): boolean {
-    // Active i-frames & projectile parry deflection window during a Barrel Roll!
     return this.barrelRollTimer > 0.06;
   }
 
@@ -118,7 +128,14 @@ export class FlightController {
     return Math.min(1, Math.max(0, this.shieldCooldownTimer / maxCd));
   }
 
-  update(dt: number, input: FlightInputState, windX: number, mods: GameplayModifiers, feverActive = false): void {
+  update(
+    dt: number,
+    input: FlightInputState,
+    windX: number,
+    mods: GameplayModifiers,
+    feverActive = false,
+    agilityBonusMult = 1.0
+  ): void {
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.shieldActiveTimer > 0) this.shieldActiveTimer = Math.max(0, this.shieldActiveTimer - dt);
     if (this.shieldCooldownTimer > 0) this.shieldCooldownTimer = Math.max(0, this.shieldCooldownTimer - dt);
@@ -126,7 +143,6 @@ export class FlightController {
       this.barrelRollCooldownTimer = Math.max(0, this.barrelRollCooldownTimer - dt);
     }
 
-    // Update 360° Barrel Roll spin & lateral snap burst
     if (this.barrelRollTimer > 0) {
       this.barrelRollTimer = Math.max(0, this.barrelRollTimer - dt);
       const t = 1 - this.barrelRollTimer / GAME_CONFIG.flight.baseBarrelRollDuration;
@@ -138,7 +154,6 @@ export class FlightController {
       this.barrelRollImpulseVel = 0;
     }
 
-    // Boost fuel management with clean hysteresis (free boost recharge bonus during Fever!)
     const boostDrainRate = (feverActive ? 0.45 : 1) / (GAME_CONFIG.flight.baseBoostDuration * mods.boostDurationMult);
     const boostRegenRate = GAME_CONFIG.flight.baseBoostRechargeRate * mods.boostRechargeMult * (feverActive ? 1.5 : 1);
 
@@ -154,52 +169,68 @@ export class FlightController {
       this.boostCharge = Math.min(1, this.boostCharge + boostRegenRate * dt);
     }
 
-    // Smooth forward cruise speed
-    let targetSpeedZ = this.baseForwardSpeed * mods.sleigh.stats.speedMult * (feverActive ? 1.14 : 1.0);
-    if (this.boostActive) {
-      targetSpeedZ *= GAME_CONFIG.flight.boostSpeedMult;
-    } else if (input.brakeHeld) {
-      targetSpeedZ *= GAME_CONFIG.flight.brakeSpeedMult;
+    // Agile 360° yaw steering around the Barrio Plaza!
+    const targetYawRate = input.steerX * 1.98 * mods.sleigh.stats.handlingMult * agilityBonusMult;
+    this.smoothYawRate += (targetYawRate - this.smoothYawRate) * Math.min(1, dt * 10.5);
+    this.heading += this.smoothYawRate * dt;
+
+    // Gentle auto-curve back toward Barrio Plaza if player flies past mountain rim
+    const distFromCenter = Math.hypot(this.position.x, this.position.z);
+    if (distFromCenter > ARENA_PLAYABLE_RADIUS - 14) {
+      const toCenterHeading = Math.atan2(-this.position.x, -this.position.z);
+      let diff = toCenterHeading - this.heading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      const rimStrength = Math.min(1, (distFromCenter - (ARENA_PLAYABLE_RADIUS - 14)) / 18);
+      this.heading += diff * Math.min(1, dt * (2.6 + rimStrength * 4.5));
     }
-    this.smoothSpeedZ += (targetSpeedZ - this.smoothSpeedZ) * Math.min(1, dt * 8.5);
-    const speedZ = this.smoothSpeedZ;
 
-    // Snappy Star Fox lateral & vertical control — NO forced auto-leveling rail!
-    const windPush = windX * 0.48 * mods.windDeflectMult * (this.isBarrelRolling ? 0.15 : 1);
-    const targetXVel = input.steerX * GAME_CONFIG.flight.steerSpeed * mods.sleigh.stats.handlingMult + windPush;
+    let targetSpeed = this.baseForwardSpeed * mods.sleigh.stats.speedMult * agilityBonusMult * (feverActive ? 1.15 : 1.0);
+    if (this.boostActive) {
+      targetSpeed *= GAME_CONFIG.flight.boostSpeedMult;
+    } else if (input.brakeHeld) {
+      targetSpeed *= GAME_CONFIG.flight.brakeSpeedMult;
+    }
+    this.smoothSpeed += (targetSpeed - this.smoothSpeed) * Math.min(1, dt * 8.0);
+
     const targetYVel = input.steerY * GAME_CONFIG.flight.verticalSpeed * mods.sleigh.stats.handlingMult;
+    this.smoothYVel += (targetYVel - this.smoothYVel) * Math.min(1, dt * 11.0);
 
-    const lerpRate = Math.min(1, dt * 11.5);
-    this.smoothXVel += (targetXVel - this.smoothXVel) * lerpRate;
-    this.smoothYVel += (targetYVel - this.smoothYVel) * lerpRate;
+    const fwdX = Math.sin(this.heading);
+    const fwdZ = Math.cos(this.heading);
+    const rightX = Math.cos(this.heading);
+    const rightZ = -Math.sin(this.heading);
 
-    this.velocity.set(this.smoothXVel + this.barrelRollImpulseVel, this.smoothYVel, speedZ);
+    const windDriftX = windX * 0.34 * mods.windDeflectMult * (this.isBarrelRolling ? 0.15 : 1);
+
+    this.velocity.set(
+      fwdX * this.smoothSpeed + rightX * this.barrelRollImpulseVel + windDriftX,
+      this.smoothYVel,
+      fwdZ * this.smoothSpeed + rightZ * this.barrelRollImpulseVel
+    );
 
     this.position.x += this.velocity.x * dt;
     this.position.y += this.velocity.y * dt;
     this.position.z += this.velocity.z * dt;
 
-    // Clamp cleanly within safe 3D flight airspace
-    if (this.position.x < GAME_CONFIG.flight.minX) {
-      this.position.x = GAME_CONFIG.flight.minX;
-      this.smoothXVel = Math.max(0, this.smoothXVel);
-      this.barrelRollImpulseVel = Math.max(0, this.barrelRollImpulseVel);
-    } else if (this.position.x > GAME_CONFIG.flight.maxX) {
-      this.position.x = GAME_CONFIG.flight.maxX;
-      this.smoothXVel = Math.min(0, this.smoothXVel);
-      this.barrelRollImpulseVel = Math.min(0, this.barrelRollImpulseVel);
+    // Hard circular mountain ceiling clamp so sleigh stays safely inside the snowy valley
+    const newDist = Math.hypot(this.position.x, this.position.z);
+    if (newDist > ARENA_PLAYABLE_RADIUS) {
+      const clamp = ARENA_PLAYABLE_RADIUS / newDist;
+      this.position.x *= clamp;
+      this.position.z *= clamp;
     }
 
     if (this.position.y < GAME_CONFIG.flight.minY) {
       this.position.y = GAME_CONFIG.flight.minY;
       this.smoothYVel = Math.max(0, this.smoothYVel);
-    } else if (this.position.y > GAME_CONFIG.flight.maxY) {
-      this.position.y = GAME_CONFIG.flight.maxY;
+    } else if (this.position.y > GAME_CONFIG.flight.maxY + 3.5) {
+      this.position.y = GAME_CONFIG.flight.maxY + 3.5;
       this.smoothYVel = Math.min(0, this.smoothYVel);
     }
 
-    // Expressive banking & pitch angles (plus dramatic dive tilt!)
-    const targetBank = -input.steerX * 0.44;
+    // Expressive banking & pitch angles synchronized with 360° turns!
+    const targetBank = -input.steerX * 0.52;
     const targetPitch = -input.steerY * 0.24 + (this.boostActive ? -0.06 : 0);
     this.bankAngle += (targetBank - this.bankAngle) * Math.min(1, dt * 9.5);
     this.pitchAngle += (targetPitch - this.pitchAngle) * Math.min(1, dt * 9.5);

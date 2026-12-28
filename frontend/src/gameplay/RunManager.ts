@@ -1,29 +1,32 @@
 import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { GAME_CONFIG, getComboMultiplier } from '../app/GameConfig';
 import type { SoundEngine } from '../audio/SoundEngine';
-import type { EventBus, HudSnapshot, RunSummary } from '../core/EventBus';
+import type { EventBus, HudSnapshot, RadarBlip, RunSummary } from '../core/EventBus';
 import { getMissionById, type MissionDefinition, type MissionId, type WeatherMode } from '../data/missions';
+import {
+  getRogueliteUpgradeById,
+  pickThreeDraftChoices,
+  type RogueliteUpgradeId
+} from '../data/rogueliteUpgrades';
 import type { KrampusAI } from '../enemies/KrampusAI';
 import type { SnowflakeVillage } from '../environment/SnowflakeVillage';
 import type { CameraController } from '../player/CameraController';
 import type { FlightController, FlightInputState } from '../player/FlightController';
 import type { SleighRig } from '../player/SleighBuilder';
 import type { GameplayModifiers, ProgressionStore } from '../progression/ProgressionStore';
-import type { CombatSystem, CombatTargetDescriptor } from './CombatSystem';
+import type { CombatSystem, CombatTargetDescriptor, RogueliteCombatMods } from './CombatSystem';
 import type { DeliverySystem } from './DeliverySystem';
 import type { GiftSystem } from './GiftSystem';
 import type { HazardSystem } from './HazardSystem';
 import type { SetpieceSystem } from './SetpieceSystem';
 
 /**
- * Orchestrates high-intensity Star Fox-style Santa Flight Action runs:
- * - Active Peppermint Star Blaster combat against Shadow Bats, Sky-Mines, Frozen Chimneys & 3-Phase Krampus
- * - 360° Barrel Roll Evade + Fireball Parry Reflections + Near-Miss Graze with slow-mo spark
- * - Manual Gift Matching + Low-Altitude Daredevil drops + Combo Decay Urgency + Fever Overdrive Mode
- * - 3D Aurora Boost Ring slaloms, Blizzard Lightning Pillars, Power-Ups, and the Moving Polar Express Train!
+ * Orchestrates 360-Degree Open-Arena Filipino Christmas Flight Action + Roguelite Draft Runs!
  */
 export class RunManager {
   private active = false;
+  private draftPaused = false;
   private mission: MissionDefinition = getMissionById('ch1_lv1');
   private mods!: GameplayModifiers;
 
@@ -31,8 +34,13 @@ export class RunManager {
   private combo = 0;
   private maxCombo = 0;
   private comboTimer = 0;
-  private feverMeter = 0; // 0..100
+  private feverMeter = 0;
   private feverTimer = 0;
+  private spiritLevel = 1;
+  private spiritXp = 0;
+  private spiritXpNext = 90;
+  private rogueliteRanks: Partial<Record<RogueliteUpgradeId, number>> = {};
+
   private deliveries = 0;
   private perfects = 0;
   private parolDeliveries = 0;
@@ -69,6 +77,10 @@ export class RunManager {
     return this.active;
   }
 
+  get isDraftOpen(): boolean {
+    return this.draftPaused;
+  }
+
   get currentMissionId(): MissionId {
     return this.mission.id;
   }
@@ -77,10 +89,33 @@ export class RunManager {
     return this.feverTimer > 0;
   }
 
+  private getRogueliteCombatMods(): RogueliteCombatMods {
+    const r = this.rogueliteRanks;
+    const spreadLv = r.lantaka_spread ?? 0;
+    return {
+      spreadLevel: spreadLv,
+      fireRateMult: 1 + spreadLv * 0.22,
+      chainLightningLevel: r.bibingka_lightning ?? 0,
+      homingMissileLevel: r.aguinaldo_missiles ?? 0,
+      parolDroneLevel: r.parol_drones ?? 0,
+      joseMariAuraLevel: r.jose_mari_aura ?? 0,
+      fireTrailLevel: r.kalesa_inferno ?? 0
+    };
+  }
+
+  private getScoreMult(): number {
+    return 1 + (this.rogueliteRanks.ninong_mode ?? 0) * 0.35;
+  }
+
+  private getAgilityMult(): number {
+    return 1 + (this.rogueliteRanks.kalesa_inferno ?? 0) * 0.16;
+  }
+
   startRun(missionId: MissionId): void {
     this.mission = getMissionById(missionId);
     this.mods = this.progression.getModifiers();
     this.active = true;
+    this.draftPaused = false;
 
     this.score = 0;
     this.combo = 0;
@@ -88,6 +123,11 @@ export class RunManager {
     this.comboTimer = 0;
     this.feverMeter = 0;
     this.feverTimer = 0;
+    this.spiritLevel = 1;
+    this.spiritXp = 0;
+    this.spiritXpNext = 90; // Fast first Roguelite Card Draft within ~14s of action!
+    this.rogueliteRanks = {};
+
     this.deliveries = 0;
     this.perfects = 0;
     this.parolDeliveries = 0;
@@ -103,10 +143,10 @@ export class RunManager {
     this.hitStopTimer = 0;
     this.slowMoTimer = 0;
 
-    const parolChance = Math.min(0.36, 0.16 * this.mods.parolSpawnBonus);
+    const parolChance = Math.min(0.38, 0.18 * this.mods.parolSpawnBonus);
     this.village.resetRoute(parolChance, this.mission.frozenChimneyChance, this.mission.urgentChimneyChance);
     this.flight.reset(this.mission.baseSpeed);
-    this.gifts.reset(this.mods.inventoryCapacity, Math.min(0.32, 0.14 * this.mods.parolSpawnBonus));
+    this.gifts.reset(this.mods.inventoryCapacity, Math.min(0.32, 0.16 * this.mods.parolSpawnBonus));
     this.gifts.setVisible(true);
     this.delivery.reset();
     this.delivery.setVisible(true);
@@ -124,13 +164,14 @@ export class RunManager {
     );
 
     this.sleighRig.setSkin(this.mods.sleigh);
+    this.sleighRig.setParolDronesActive(0);
     this.sleighRig.setInventoryPreview(this.gifts.getInventory());
-    this.camera.setMode('FLIGHT_FOLLOW', this.flight.position);
+    this.camera.setMode('FLIGHT_FOLLOW', this.flight.position, this.flight.heading);
     this.sound.setMusicIntensity(this.mission.weather === 'krampus_storm' ? 'krampus' : 'action');
 
     this.events.emit('feedback:toast', {
-      text: this.mission.title,
-      subtext: 'Click/F: Blaster · Space: Drop · Q/Scroll: Match Gift · R-Click/Ctrl: Barrel Roll!',
+      text: `${this.mission.title} · 360° Barrio Arena`,
+      subtext: 'Steer freely 360° · Click/F: Blast · Space: Drop · Collect XP Stars for Upgrade Drafts!',
       tone: 'ice'
     });
 
@@ -139,6 +180,7 @@ export class RunManager {
 
   stopRun(): void {
     this.active = false;
+    this.draftPaused = false;
     this.gifts.setVisible(false);
     this.hazards.setVisible(false);
     this.delivery.setVisible(false);
@@ -147,13 +189,61 @@ export class RunManager {
     this.combat.reset(0);
     this.setpieces.setVisible(false);
     this.setpieces.reset(0);
+    this.sleighRig.setParolDronesActive(0);
     this.krampus.reset(false, 999, 999);
     this.sound.setMusicIntensity('calm');
   }
 
+  private gainSpiritXp(amount: number): void {
+    if (!this.active || this.draftPaused) return;
+    this.spiritXp += amount;
+    if (this.spiritXp >= this.spiritXpNext) {
+      this.spiritXp -= this.spiritXpNext;
+      this.spiritLevel++;
+      this.spiritXpNext = Math.round(90 + (this.spiritLevel - 1) * 65);
+      const choices = pickThreeDraftChoices(this.rogueliteRanks);
+      if (choices.length > 0) {
+        this.draftPaused = true;
+        this.sound.playFeverStart();
+        this.events.emit('draft:offer', {
+          spiritLevel: this.spiritLevel,
+          choices,
+          ranks: { ...this.rogueliteRanks }
+        });
+      }
+    }
+  }
+
+  applyRogueliteUpgrade(id: RogueliteUpgradeId): void {
+    const card = getRogueliteUpgradeById(id);
+    const nextRank = Math.min(card.maxRank, (this.rogueliteRanks[id] ?? 0) + 1);
+    this.rogueliteRanks[id] = nextRank;
+    this.draftPaused = false;
+
+    if (id === 'parol_drones') {
+      this.sleighRig.setParolDronesActive(nextRank);
+    } else if (id === 'ninong_mode') {
+      this.gifts.addGift('golden_parol');
+      this.gifts.addGift('golden_parol');
+      this.sleighRig.setInventoryPreview(this.gifts.getInventory());
+    } else if (id === 'simbang_supernova') {
+      this.hearts = Math.min(this.mods.maxHearts + 1, this.hearts + 1);
+      this.flight.restoreShieldCharge(1.0);
+    }
+
+    this.flight.triggerInvuln(1.2);
+    this.sound.playGiftPickup(true);
+    this.camera.addFovPunch(0.06);
+    this.events.emit('feedback:toast', {
+      text: `${card.name.toUpperCase()} LV.${nextRank}!`,
+      subtext: card.flavor,
+      tone: 'gold'
+    });
+    this.emitHud();
+  }
+
   private addFever(amount: number): void {
     if (this.feverTimer > 0) {
-      // Extend active fever slightly on skill plays!
       this.feverTimer = Math.min(GAME_CONFIG.combat.feverDurationSec, this.feverTimer + amount * 0.025);
       return;
     }
@@ -171,8 +261,8 @@ export class RunManager {
     this.camera.addShake(0.35, 0.2);
     this.sound.playFeverStart();
     this.events.emit('feedback:toast', {
-      text: '✦ SANTA FEVER OVERDRIVE! ✦',
-      subtext: 'Triple Star Blaster · Homing Gifts · 2x Score!',
+      text: '✦ NOCHE BUENA FEVER OVERDRIVE! ✦',
+      subtext: 'Super Star Blaster · Homing Gifts · 2x Score!',
       tone: 'gold'
     });
   }
@@ -190,36 +280,37 @@ export class RunManager {
   private registerGraze(label: string, bonusPoints: number = GAME_CONFIG.delivery.scores.graze): void {
     if (this.grazeCooldown > 0) return;
     this.grazeCooldown = GAME_CONFIG.combat.grazeCooldown;
-    const pts = Math.round(bonusPoints * getComboMultiplier(this.combo) * (this.isFeverActive ? 2 : 1));
+    const pts = Math.round(bonusPoints * getComboMultiplier(this.combo) * this.getScoreMult() * (this.isFeverActive ? 2 : 1));
     this.score += pts;
     this.refreshCombo(true);
     this.addFever(16);
-    this.flight.restoreBoost(0.2);
+    this.gainSpiritXp(18);
+    this.flight.restoreBoost(0.22);
     this.slowMoTimer = 0.14;
     this.camera.addFovPunch(0.045);
     this.sound.playGraze();
     this.events.emit('feedback:toast', {
       text: `${label} +${pts}`,
-      subtext: '+Boost & Fever Charge!',
+      subtext: '+Boost, Spirit XP & Fever!',
       tone: 'ice'
     });
   }
 
   triggerBarrelRoll(dirHint: number): void {
-    if (!this.active) return;
-    const dir = dirHint !== 0 ? dirHint : this.flight.velocity.x < -1 ? -1 : 1;
+    if (!this.active || this.draftPaused) return;
+    const dir = dirHint !== 0 ? dirHint : 1;
     if (!this.flight.tryBarrelRoll(dir)) return;
     this.sound.playBarrelRoll();
     this.camera.addFovPunch(0.05);
   }
 
   triggerDropGift(): void {
-    if (!this.active || this.dropCooldown > 0) return;
+    if (!this.active || this.draftPaused || this.dropCooldown > 0) return;
     const gift = this.gifts.consumeSelectedGift();
     if (!gift) {
       this.events.emit('feedback:toast', {
         text: 'Gift Rack Empty!',
-        subtext: 'Fly through a glowing Gift Gate to restock!',
+        subtext: 'Fly through a glowing Gift Balloon to restock!',
         tone: 'crimson'
       });
       this.sound.playWrongOrMiss();
@@ -231,7 +322,7 @@ export class RunManager {
       this.flight.position,
       this.flight.velocity,
       this.flight.isLowAltitudeDare,
-      this.isFeverActive
+      this.isFeverActive || (this.rogueliteRanks.simbang_supernova ?? 0) > 0
     );
     this.sleighRig.triggerThrowAnim();
     this.sleighRig.setInventoryPreview(this.gifts.getInventory());
@@ -239,36 +330,37 @@ export class RunManager {
   }
 
   triggerShieldPulse(): void {
-    if (!this.active) return;
+    if (!this.active || this.draftPaused) return;
     if (!this.flight.tryActivateShield(this.mods)) return;
 
+    const novaRank = this.rogueliteRanks.simbang_supernova ?? 0;
     this.sleighRig.triggerFrostNovaWave();
     this.sound.playShieldPulse();
-    const pulseRadius = 28 * this.mods.shieldRadiusMult;
+    const pulseRadius = (30 + novaRank * 14) * this.mods.shieldRadiusMult;
 
-    // 1. Clear nearby Sky-Mines & Shadow Bats for explosive bonus points!
-    const clearedMines = this.hazards.clearMinesInRadius(this.flight.position, pulseRadius * 0.8);
-    const clearedBats = this.combat.clearBatsInRadius(this.flight.position, pulseRadius * 0.9);
-    const clearedTotal = clearedMines + clearedBats;
+    const clearedMines = this.hazards.clearMinesInRadius(this.flight.position, pulseRadius * 0.85);
+    const clearedBats = this.combat.clearBatsInRadius(this.flight.position, pulseRadius * 0.95);
+    const shatteredIce = novaRank > 0 ? this.village.shatterAllFrozenInRadius(this.flight.position, pulseRadius * 1.4) : 0;
+    const clearedTotal = clearedMines + clearedBats + shatteredIce;
     if (clearedTotal > 0) {
-      const bonus = clearedMines * 150 + clearedBats * 200;
+      const bonus = Math.round((clearedMines * 150 + clearedBats * 200 + shatteredIce * 120) * this.getScoreMult());
       this.score += bonus;
       this.addFever(clearedTotal * 8);
+      this.gainSpiritXp(clearedTotal * 12);
       this.events.emit('feedback:toast', {
-        text: `Frost Nova Cleared ${clearedTotal} Threat${clearedTotal > 1 ? 's' : ''}!`,
+        text: novaRank > 0 ? `PAROL SUPERNOVA CLEARED ${clearedTotal}!` : `Frost Nova Cleared ${clearedTotal}!`,
         subtext: `+${bonus}`,
         tone: 'ice'
       });
     }
 
-    // 2. Active Multi-Phase Krampus Counterplay:
-    // If Staggered or <= 40% HP -> FINISHER BANISH (+2,000)! Otherwise -> Parry fireballs + Frost Shockwave damage!
     if (this.krampus.tryBanish(this.flight.position, pulseRadius)) {
       this.krampusBanishes++;
-      const pts = GAME_CONFIG.delivery.scores.krampusBanish * (this.isFeverActive ? 2 : 1);
+      const pts = Math.round(GAME_CONFIG.delivery.scores.krampusBanish * this.getScoreMult() * (this.isFeverActive ? 2 : 1));
       this.score += pts;
       this.refreshCombo(true);
-      this.addFever(35);
+      this.addFever(38);
+      this.gainSpiritXp(75);
       this.hitStopTimer = 0.065;
       this.camera.addFovPunch(-0.1);
       this.camera.addShake(1.35, 0.42);
@@ -282,12 +374,13 @@ export class RunManager {
       });
     } else {
       const shock = this.krampus.applyShieldShockwave(this.flight.position, pulseRadius, (origin, kPos) => {
-        this.combat.spawnReflectedMeteor(origin, kPos, 38);
+        this.combat.spawnReflectedMeteor(origin, kPos, 40);
       });
       if (shock.parriedCount > 0) {
-        const parryPts = shock.parriedCount * GAME_CONFIG.delivery.scores.parryReflect;
+        const parryPts = Math.round(shock.parriedCount * GAME_CONFIG.delivery.scores.parryReflect * this.getScoreMult());
         this.score += parryPts;
         this.addFever(22);
+        this.gainSpiritXp(30);
         this.sound.playParryReflect();
         this.events.emit('feedback:toast', {
           text: `SHIELD PARRY x${shock.parriedCount}!`,
@@ -306,19 +399,19 @@ export class RunManager {
   }
 
   selectGiftSlot(index: number): void {
-    if (!this.active) return;
+    if (!this.active || this.draftPaused) return;
     this.gifts.selectSlotManual(index);
     this.emitHud();
   }
 
   cycleGiftSlot(): void {
-    if (!this.active) return;
+    if (!this.active || this.draftPaused) return;
     this.gifts.cycleSlot();
     this.emitHud();
   }
 
   cycleGiftSlotPrev(): void {
-    if (!this.active) return;
+    if (!this.active || this.draftPaused) return;
     this.gifts.cycleSlotPrev();
     this.emitHud();
   }
@@ -326,7 +419,6 @@ export class RunManager {
   private handleDamage(sourceLabel: string): void {
     if (this.flight.invulnTimer > 0) return;
 
-    // Timed 360° Barrel Roll Evade turns near-hits into exhilarating Grazes!
     if (this.flight.isEvading) {
       this.registerGraze('BARREL ROLL EVADE!', 300);
       return;
@@ -365,11 +457,13 @@ export class RunManager {
   private finishRun(victory: boolean): void {
     if (!this.active) return;
     this.active = false;
+    this.draftPaused = false;
     this.gifts.setVisible(false);
     this.hazards.setVisible(false);
     this.delivery.setVisible(false);
     this.combat.setVisible(false);
     this.setpieces.setVisible(false);
+    this.sleighRig.setParolDronesActive(0);
     this.sound.setMusicIntensity('calm');
 
     const reward = this.progression.recordRunResult({
@@ -405,16 +499,14 @@ export class RunManager {
   }
 
   update(rawDt: number, totalTime: number, input: FlightInputState): void {
-    if (!this.active) return;
+    if (!this.active || this.draftPaused) return;
 
-    // Dramatic freeze-frame hit-stop on boss banish / parry impact
     if (this.hitStopTimer > 0) {
       this.hitStopTimer = Math.max(0, this.hitStopTimer - rawDt);
-      this.camera.update(rawDt, totalTime, this.flight.position, this.flight.bankAngle, this.flight.boostActive);
+      this.camera.update(rawDt, totalTime, this.flight.position, this.flight.bankAngle, this.flight.boostActive, this.flight.heading);
       return;
     }
 
-    // Crisp brief slow-mo shimmer on Near-Miss Graze or Fireball Parry!
     let dt = rawDt;
     if (this.slowMoTimer > 0) {
       this.slowMoTimer = Math.max(0, this.slowMoTimer - rawDt);
@@ -426,12 +518,10 @@ export class RunManager {
     if (this.boostSfxCooldown > 0) this.boostSfxCooldown = Math.max(0, this.boostSfxCooldown - dt);
     if (this.grazeCooldown > 0) this.grazeCooldown = Math.max(0, this.grazeCooldown - dt);
 
-    // Fever Overdrive countdown
     if (this.feverTimer > 0) {
       this.feverTimer = Math.max(0, this.feverTimer - dt);
     }
 
-    // Combo Decay Urgency Timer!
     if (this.combo > 0) {
       this.comboTimer -= dt;
       if (this.comboTimer <= 0) {
@@ -440,48 +530,47 @@ export class RunManager {
       }
     }
 
-    // Endless Nightmare Wave Escalation (every 30s ramps speed, hazards, bats, lightning & boss HP!)
     if (this.mission.isEndless) {
       const nextWave = 1 + Math.floor(this.elapsedSec / 30);
       if (nextWave > this.wave) {
         this.wave = nextWave;
         this.events.emit('feedback:toast', {
-          text: `WAVE ${this.wave} — NIGHTMARE ESCALATES!`,
-          subtext: 'Faster flight · Fiercer Bat Squads · Stronger Krampus!',
+          text: `WAVE ${this.wave} — SIMBANG GABI SIEGE!`,
+          subtext: 'Fiercer Bat Squads · Stronger Krampus Boss!',
           tone: 'crimson'
         });
       }
       const ramp = Math.min(1, this.elapsedSec / 150);
-      this.flight.setBaseForwardSpeed(this.mission.baseSpeed + ramp * 13);
-      this.hazards.setDensity(0.54 + ramp * 0.36);
+      this.flight.setBaseForwardSpeed(this.mission.baseSpeed + ramp * 11);
+      this.hazards.setDensity(0.5 + ramp * 0.35);
       this.combat.setBatIntensity(0.62 + ramp * 0.36);
-      this.setpieces.setLightningIntensity(0.45 + ramp * 0.5);
-      this.krampus.scaleMaxHp(170 + (this.wave - 1) * 35);
+      this.setpieces.setLightningIntensity(0.42 + ramp * 0.52);
+      this.krampus.scaleMaxHp(170 + (this.wave - 1) * 40);
       this.activeWeather = Math.floor(this.elapsedSec / 30) % 2 === 1 ? 'blizzard' : 'clear_aurora';
     }
 
-    // Readable sinusoidal crosswind gusts
     const windWave = Math.sin(this.elapsedSec * 0.32) * 0.65 + Math.sin(this.elapsedSec * 0.78) * 0.35;
-    this.windX = windWave * this.mission.maxWindStrength * (this.activeWeather === 'blizzard' ? 1.18 : 0.76);
+    this.windX = windWave * this.mission.maxWindStrength * (this.activeWeather === 'blizzard' ? 1.15 : 0.72);
 
-    // Update Star Fox-style Free-Altitude Flight + Barrel Roll
+    const rogueliteMods = this.getRogueliteCombatMods();
+
+    // Update True 360° Free-Roam Flight
     const wasBoosting = this.flight.boostActive;
-    this.flight.update(dt, input, this.windX, this.mods, this.isFeverActive);
+    this.flight.update(dt, input, this.windX, this.mods, this.isFeverActive, this.getAgilityMult());
     if (this.flight.boostActive && !wasBoosting && this.boostSfxCooldown <= 0) {
       this.sound.playBoost();
       this.boostSfxCooldown = 0.7;
     }
 
-    // Fire Peppermint Star Blaster when Left-Click / F / Mobile FIRE is held!
     if (input.fireHeld) {
-      if (this.combat.tryFireBlaster(this.flight.position, this.flight.velocity, this.isFeverActive)) {
+      if (this.combat.tryFireBlaster(this.flight.position, this.flight.velocity, this.flight.heading, this.isFeverActive, rogueliteMods)) {
         this.sound.playBlasterShot(this.isFeverActive);
       }
     }
 
-    // Sync Sleigh visual rig (including 360° Barrel Roll & Fever stardust aura!)
     this.sleighRig.root.position.copyFrom(this.flight.position);
     this.sleighRig.updateAnimation(dt, totalTime, {
+      heading: this.flight.heading,
       bankAngle: this.flight.bankAngle,
       barrelRollAngle: this.flight.barrelRollAngle,
       pitchAngle: this.flight.pitchAngle,
@@ -492,29 +581,28 @@ export class RunManager {
       invulnFlash: this.flight.invulnTimer > 0
     });
 
-    // Update Camera
     this.camera.update(
       dt,
       totalTime,
       this.flight.position,
       this.flight.bankAngle,
-      this.flight.boostActive || this.isFeverActive
+      this.flight.boostActive || this.isFeverActive,
+      this.flight.heading
     );
 
-    // Update Snowflake Village + Weather
     this.village.setWeatherVisuals(this.activeWeather, this.windX, this.krampus.getIntensity());
-    this.village.update(dt, totalTime, this.flight.position.z, this.mods.haloLockBonus);
+    this.village.update(dt, totalTime, this.flight.position, this.mods.haloLockBonus);
 
-    // Update Gift Supply Gates
     this.gifts.update(dt, totalTime, this.flight.position, this.mods.pickupRadiusMult, (kind, added) => {
       this.sound.playGiftPickup(kind === 'golden_parol');
       this.sleighRig.setInventoryPreview(this.gifts.getInventory());
       if (kind === 'golden_parol') {
         this.flight.restoreShieldCharge(0.35);
         this.addFever(16);
+        this.gainSpiritXp(18);
         this.events.emit('feedback:toast', {
           text: '✦ GOLDEN PAROL PICKED UP!',
-          subtext: 'Wildcard 2x Gift + Shield & Fever Charge!',
+          subtext: 'Wildcard 2x Gift + Shield & Spirit XP!',
           tone: 'gold'
         });
       } else if (added) {
@@ -522,28 +610,29 @@ export class RunManager {
       }
     });
 
-    // Update 3D Setpieces (Aurora Ring Slaloms, Blizzard Lightning, Power-Ups, Polar Express Train)
     this.setpieces.update(
       dt,
       totalTime,
       this.flight.position,
-      this.flight.velocity.z,
+      this.flight.velocity,
+      this.flight.heading,
       this.hearts < this.mods.maxHearts,
       {
         onRingPassed: (chain, pos) => {
           const ringPts = Math.round(
-            (GAME_CONFIG.delivery.scores.auroraRing + (chain - 1) * 140) * (this.isFeverActive ? 2 : 1)
+            (GAME_CONFIG.delivery.scores.auroraRing + (chain - 1) * 150) * this.getScoreMult() * (this.isFeverActive ? 2 : 1)
           );
           this.score += ringPts;
           this.refreshCombo(true);
-          this.flight.restoreBoost(0.38);
+          this.flight.restoreBoost(0.4);
           this.addFever(chain === 3 ? 28 : 14);
+          this.gainSpiritXp(chain === 3 ? 34 : 18);
           this.combat.spawnExplosion(pos, new Color3(0.32, 0.96, 0.88), 5.0);
           this.camera.addFovPunch(0.05);
           this.sound.playAuroraRing(chain);
           this.events.emit('feedback:toast', {
             text: chain === 3 ? `AURORA SLALOM PERFECT! +${ringPts}` : `AURORA RING x${chain}! +${ringPts}`,
-            subtext: '+Boost Refill & Combo Extended!',
+            subtext: '+Boost, Spirit XP & Combo!',
             tone: chain === 3 ? 'gold' : 'ice'
           });
         },
@@ -551,40 +640,35 @@ export class RunManager {
           this.sound.playLightningStrike();
           this.camera.addShake(0.35, 0.14);
         },
-        onLightningHitPlayer: () => {
-          this.handleDamage('Struck by Blizzard Lightning!');
-        },
-        onLightningGrazed: () => {
-          this.registerGraze('LIGHTNING GRAZE!', 320);
-        },
+        onLightningHitPlayer: () => this.handleDamage('Struck by Blizzard Lightning!'),
+        onLightningGrazed: () => this.registerGraze('LIGHTNING GRAZE!', 320),
         onPowerUpCollected: (kind) => {
           if (kind === 'fever_star') {
             this.igniteFeverOverdrive();
+          } else if (this.hearts < this.mods.maxHearts) {
+            this.hearts++;
+            this.sound.playGiftPickup(true);
+            this.events.emit('feedback:toast', {
+              text: 'SLEIGH REPAIRED! +1 HEART',
+              subtext: `${this.hearts} / ${this.mods.maxHearts} Integrity`,
+              tone: 'emerald'
+            });
           } else {
-            if (this.hearts < this.mods.maxHearts) {
-              this.hearts++;
-              this.sound.playGiftPickup(true);
-              this.events.emit('feedback:toast', {
-                text: 'SLEIGH REPAIRED! +1 HEART',
-                subtext: `${this.hearts} / ${this.mods.maxHearts} Integrity`,
-                tone: 'emerald'
-              });
-            } else {
-              this.score += 650;
-              this.addFever(25);
-              this.sound.playGiftPickup(true);
-              this.events.emit('feedback:toast', {
-                text: 'FULL INTEGRITY BONUS +650',
-                subtext: '+Fever Charge!',
-                tone: 'gold'
-              });
-            }
+            this.score += Math.round(650 * this.getScoreMult());
+            this.addFever(25);
+            this.gainSpiritXp(30);
+            this.sound.playGiftPickup(true);
+            this.events.emit('feedback:toast', {
+              text: 'FULL INTEGRITY BONUS +650',
+              subtext: '+Fever & Spirit XP!',
+              tone: 'gold'
+            });
           }
         },
         onTrainArrive: () => {
           this.events.emit('feedback:toast', {
-            text: 'POLAR EXPRESS ENTERING VALLEY!',
-            subtext: 'Drop ANY gift into the Golden Car for +1,200!',
+            text: 'NOCHE BUENA JEEPNEY READY!',
+            subtext: 'Drop ANY gift on the circling Philippine Jeepney (+1,200)!',
             tone: 'gold'
           });
         }
@@ -592,20 +676,19 @@ export class RunManager {
     );
 
     const expressPos = this.setpieces.isExpressTargetAvailable() ? this.setpieces.trainTargetWorldPos : null;
+    const haloBonus = this.mods.haloLockBonus * (1 + (this.rogueliteRanks.simbang_supernova ?? 0) * 0.14);
 
-    // Update Ballistic Preview (Manual Gift Matching — no passive auto-switch!)
     this.delivery.updatePreview(
       this.flight.position,
       this.flight.velocity,
       this.windX,
       this.mods.windDeflectMult,
-      this.mods.haloLockBonus,
+      haloBonus,
       this.village.getActiveHouses(),
       expressPos,
       totalTime
     );
 
-    // Update Dropped Gift Projectiles, Frozen Block Checks & Polar Express Scoring
     this.delivery.updateProjectiles(
       dt,
       this.windX,
@@ -636,13 +719,16 @@ export class RunManager {
           if (outcome.isExpressHit) {
             this.setpieces.markExpressDelivered();
             this.addFever(32);
+            this.gainSpiritXp(42);
           } else {
             this.addFever(outcome.grade === 'perfect' ? 20 : 12);
+            this.gainSpiritXp(outcome.grade === 'perfect' ? 32 : 22);
           }
+          const finalPts = Math.round(outcome.pointsDelta * this.getScoreMult());
           this.combo = outcome.comboAfter;
           this.maxCombo = Math.max(this.maxCombo, this.combo);
           this.comboTimer = GAME_CONFIG.combat.comboDecaySec;
-          this.score += outcome.pointsDelta;
+          this.score += finalPts;
           if (outcome.house) this.village.markHouseDelivered(outcome.house);
 
           if (this.mods.auroraSurgeEnabled && getComboMultiplier(this.combo) >= 3.0) {
@@ -660,21 +746,21 @@ export class RunManager {
           const mult = getComboMultiplier(this.combo);
           const tags: string[] = [];
           if (outcome.isLowPassDare) tags.push('LOW-PASS 1.5x');
-          if (outcome.isUrgentSave) tags.push('URGENT SAVE!');
+          if (outcome.isUrgentSave) tags.push('GISING NA! +400');
           if (this.isFeverActive) tags.push('FEVER 2x');
           if (mult > 1) tags.push(`${this.combo} Streak (${mult}x)`);
 
           const title = outcome.isExpressHit
-            ? 'POLAR EXPRESS BULLSEYE!'
+            ? 'NOCHE BUENA JEEPNEY BULLSEYE!'
             : outcome.isParolBonus
-              ? `NOCHE BUENA PAROL ${outcome.grade.toUpperCase()}!`
+              ? `SAN FERNANDO PAROL ${outcome.grade.toUpperCase()}!`
               : outcome.grade === 'perfect'
                 ? 'PERFECT CHIMNEY DROP!'
                 : outcome.grade === 'good'
                   ? 'GOOD DELIVERY!'
                   : 'NEAR MISS!';
           this.events.emit('feedback:toast', {
-            text: `${title} +${outcome.pointsDelta.toLocaleString()}`,
+            text: `${title} +${finalPts.toLocaleString()}`,
             subtext: tags.length > 0 ? tags.join(' · ') : undefined,
             tone: outcome.isExpressHit || outcome.isParolBonus || outcome.grade === 'perfect' ? 'gold' : 'emerald'
           });
@@ -685,7 +771,7 @@ export class RunManager {
           this.sound.playWrongOrMiss();
           this.events.emit('feedback:toast', {
             text: 'Wrong Gift Color!',
-            subtext: `${outcome.pointsDelta} · Switch slots with Q / Scroll / 1–8!`,
+            subtext: `${outcome.pointsDelta} · Switch with Q / Scroll / 1–8!`,
             tone: 'crimson'
           });
         } else {
@@ -696,18 +782,15 @@ export class RunManager {
       }
     );
 
-    // Gather all shootable combat targets: Sky-Mines, Frozen Chimneys, and Multi-Phase Krampus!
     const combatTargets: CombatTargetDescriptor[] = this.hazards.getCombatTargets((pos) => {
-      const pts = Math.round(GAME_CONFIG.delivery.scores.mineBlast * (this.isFeverActive ? 2 : 1));
+      const pts = Math.round(GAME_CONFIG.delivery.scores.mineBlast * this.getScoreMult() * (this.isFeverActive ? 2 : 1));
       this.score += pts;
       this.refreshCombo(true);
       this.addFever(12);
       this.combat.spawnExplosion(pos, new Color3(1.0, 0.36, 0.16), 4.6);
+      this.combat.spawnXpStar(pos, 20);
       this.sound.playBossHit();
-      this.events.emit('feedback:toast', {
-        text: `SKY-MINE BLASTED! +${pts}`,
-        tone: 'gold'
-      });
+      this.events.emit('feedback:toast', { text: `SKY-MINE BLASTED! +${pts}`, tone: 'gold' });
     });
 
     for (const h of this.village.getActiveHouses()) {
@@ -716,14 +799,15 @@ export class RunManager {
         id: `ice_${h.id}`,
         label: 'FROZEN CHIMNEY',
         position: h.chimneyWorldPos,
-        radius: 3.1,
+        radius: 3.3,
         kind: 'frozen_chimney',
         onHit: () => {
           this.village.shatterHouseIce(h);
-          const pts = GAME_CONFIG.delivery.scores.iceShatter;
+          const pts = Math.round(GAME_CONFIG.delivery.scores.iceShatter * this.getScoreMult());
           this.score += pts;
           this.addFever(10);
           this.combat.spawnExplosion(h.chimneyWorldPos, new Color3(0.75, 0.4, 1.0), 4.5);
+          this.combat.spawnXpStar(h.chimneyWorldPos, 18);
           this.sound.playIceShatter();
           this.events.emit('feedback:toast', {
             text: `CHIMNEY ICE SHATTERED! +${pts}`,
@@ -737,13 +821,13 @@ export class RunManager {
     if (this.krampus.isCombatTargetable()) {
       combatTargets.push({
         id: 'boss_krampus',
-        label: this.krampus.phase === 'staggered' ? 'KRAMPUS [PRESS E!]' : 'KRAMPUS BOSS',
+        label: this.krampus.phase === 'staggered' ? 'KRAMPUS [PRESS E!]' : 'KRAMPUS DEMON LORD',
         position: this.krampus.worldPosition,
-        radius: 4.5,
+        radius: 4.8,
         kind: 'krampus',
         onHit: (dmg) => {
           const res = this.krampus.damageBoss(dmg);
-          this.score += 35;
+          this.score += Math.round(35 * this.getScoreMult());
           this.addFever(4);
           this.sound.playBossHit();
           if (res.staggeredNow) {
@@ -758,37 +842,47 @@ export class RunManager {
       });
     }
 
-    // Update Active Combat (Peppermint Star Blaster, Shadow Bat Squads & Reflected Star-Meteors)
-    this.combat.update(dt, totalTime, this.flight.position, combatTargets, {
-      onBatKilled: () => {
-        const pts = Math.round(GAME_CONFIG.delivery.scores.batKill * getComboMultiplier(this.combo) * (this.isFeverActive ? 2 : 1));
-        this.score += pts;
-        this.refreshCombo(true);
-        this.addFever(13);
-        this.sound.playBossHit();
-        this.events.emit('feedback:toast', {
-          text: `SHADOW BAT DOWN! +${pts}`,
-          tone: 'emerald'
-        });
-      },
-      onBatHitPlayer: () => {
-        this.handleDamage('Ambushed by Shadow Bat!');
-      },
-      onBatGrazed: () => {
-        this.registerGraze('BAT GRAZE!');
-      },
-      onParryMeteorHitKrampus: () => {
-        this.hitStopTimer = 0.04;
-        this.camera.addShake(0.75, 0.24);
-        this.events.emit('feedback:toast', {
-          text: 'DIRECT PARRY METEOR HIT!',
-          subtext: 'Massive Boss Stagger Damage!',
-          tone: 'gold'
-        });
+    this.combat.update(
+      dt,
+      totalTime,
+      this.flight.position,
+      this.flight.heading,
+      this.flight.boostActive,
+      this.sleighRig.getDroneWorldPositions(),
+      rogueliteMods,
+      combatTargets,
+      {
+        onBatKilled: () => {
+          const pts = Math.round(
+            GAME_CONFIG.delivery.scores.batKill * getComboMultiplier(this.combo) * this.getScoreMult() * (this.isFeverActive ? 2 : 1)
+          );
+          this.score += pts;
+          this.refreshCombo(true);
+          this.addFever(13);
+          this.sound.playBossHit();
+          this.events.emit('feedback:toast', { text: `SHADOW BAT DOWN! +${pts}`, tone: 'emerald' });
+        },
+        onBatHitPlayer: () => this.handleDamage('Ambushed by Shadow Bat!'),
+        onBatGrazed: () => this.registerGraze('BAT GRAZE!'),
+        onXpGemCollected: (val) => {
+          this.sound.playGraze();
+          this.gainSpiritXp(val);
+        },
+        onJoseAuraPulse: () => {
+          this.sound.playAuroraRing(2);
+        },
+        onParryMeteorHitKrampus: () => {
+          this.hitStopTimer = 0.04;
+          this.camera.addShake(0.75, 0.24);
+          this.events.emit('feedback:toast', {
+            text: 'DIRECT PARRY METEOR HIT!',
+            subtext: 'Massive Boss Stagger Damage!',
+            tone: 'gold'
+          });
+        }
       }
-    });
+    );
 
-    // Update Skull Sky-Mines (with Near-Miss Graze!)
     this.hazards.update(
       dt,
       totalTime,
@@ -797,30 +891,26 @@ export class RunManager {
       () => this.registerGraze('MINE GRAZE!')
     );
 
-    // Update Multi-Phase Krampus Boss AI (with Barrel Roll / Shield Fireball Parry!)
     const evadingOrShielded = this.flight.isEvading || this.flight.shieldActiveTimer > 0;
-    this.krampus.update(dt, totalTime, this.flight.position, this.flight.velocity.z, evadingOrShielded, {
+    this.krampus.update(dt, totalTime, this.flight.position, this.flight.velocity, this.flight.heading, evadingOrShielded, {
       onForeshadow: () => {
         this.sound.playKrampusHorn();
         this.sound.setMusicIntensity('krampus');
         this.events.emit('feedback:toast', {
-          text: '⚠ KRAMPUS BOSS INCOMING!',
-          subtext: 'Blast him (Click/F) · Barrel Roll Fireballs to Parry · Finish with [E]!',
+          text: '⚠ KRAMPUS DEMON LORD INCOMING!',
+          subtext: 'Blast [Click/F] · Barrel Roll Fireballs to Parry · Finish with [E]!',
           tone: 'crimson'
         });
       },
-      onChaseStart: () => {
-        this.sound.playKrampusHorn();
-      },
-      onHitPlayer: (label) => {
-        this.handleDamage(label);
-      },
+      onChaseStart: () => this.sound.playKrampusHorn(),
+      onHitPlayer: (label) => this.handleDamage(label),
       onParryFireball: (origin, krampusPos) => {
-        this.combat.spawnReflectedMeteor(origin, krampusPos, 40);
-        const pts = Math.round(GAME_CONFIG.delivery.scores.parryReflect * (this.isFeverActive ? 2 : 1));
+        this.combat.spawnReflectedMeteor(origin, krampusPos, 42);
+        const pts = Math.round(GAME_CONFIG.delivery.scores.parryReflect * this.getScoreMult() * (this.isFeverActive ? 2 : 1));
         this.score += pts;
         this.refreshCombo(true);
         this.addFever(24);
+        this.gainSpiritXp(28);
         this.slowMoTimer = 0.16;
         this.camera.addFovPunch(0.06);
         this.sound.playParryReflect();
@@ -830,9 +920,7 @@ export class RunManager {
           tone: 'gold'
         });
       },
-      onGrazed: () => {
-        this.registerGraze('HELLFIRE GRAZE!');
-      },
+      onGrazed: () => this.registerGraze('HELLFIRE GRAZE!'),
       onBeamWarning: (highBeam) => {
         this.sound.playKrampusHorn();
         this.events.emit('feedback:toast', {
@@ -842,7 +930,7 @@ export class RunManager {
         });
       },
       onSummonBats: () => {
-        this.combat.spawnBatSquadron(this.flight.position, 4);
+        this.combat.spawnBatSquadron(this.flight.position, this.flight.heading, 4);
         this.events.emit('feedback:toast', {
           text: 'PHASE 3 — KRAMPUS SUMMONS SHADOW BATS!',
           tone: 'crimson'
@@ -859,7 +947,6 @@ export class RunManager {
       }
     });
 
-    // Campaign Victory / Time-Up Checks
     if (!this.mission.isEndless) {
       if (this.deliveries >= this.mission.targetDeliveries) {
         const timeLeft = Math.max(0, Math.round(this.mission.durationSec - this.elapsedSec));
@@ -873,7 +960,6 @@ export class RunManager {
       }
     }
 
-    // Throttle HUD DOM updates to ~15 Hz for buttery 60fps desktop & mobile
     this.hudEmitAccum += rawDt;
     if (this.hudEmitAccum >= 0.065) {
       this.hudEmitAccum = 0;
@@ -881,13 +967,71 @@ export class RunManager {
     }
   }
 
+  private buildRadarBlips(): RadarBlip[] {
+    const blips: RadarBlip[] = [];
+    const range = 105;
+    const h = this.flight.heading;
+    const fwdX = Math.sin(h);
+    const fwdZ = Math.cos(h);
+    const rightX = Math.cos(h);
+    const rightZ = -Math.sin(h);
+    const sp = this.flight.position;
+
+    const pushPoint = (pos: Vector3, kind: RadarBlip['kind']) => {
+      const dx = pos.x - sp.x;
+      const dz = pos.z - sp.z;
+      const localRight = (dx * rightX + dz * rightZ) / range;
+      const localFwd = (dx * fwdX + dz * fwdZ) / range;
+      const mag = Math.hypot(localRight, localFwd);
+      if (mag > 1.0) {
+        blips.push({ rx: localRight / mag, ry: localFwd / mag, kind });
+      } else {
+        blips.push({ rx: localRight, ry: localFwd, kind });
+      }
+    };
+
+    for (const house of this.village.getActiveHouses()) {
+      if (house.delivered) continue;
+      const kind: RadarBlip['kind'] = house.isFrozen
+        ? 'house_frozen'
+        : house.isParolBonus
+          ? 'house_parol'
+          : house.requestedGift === 'red_star'
+            ? 'house_red'
+            : house.requestedGift === 'green_ribbon'
+              ? 'house_green'
+              : 'house_blue';
+      pushPoint(house.chimneyWorldPos, kind);
+    }
+
+    if (this.setpieces.isExpressTargetAvailable()) {
+      pushPoint(this.setpieces.trainTargetWorldPos, 'jeepney');
+    }
+    for (const rPos of this.setpieces.getActiveRingPositions()) {
+      pushPoint(rPos, 'ring');
+    }
+    for (const bPos of this.combat.getActiveBatPositions()) {
+      pushPoint(bPos, 'bat');
+    }
+    if (this.krampus.isCombatTargetable()) {
+      pushPoint(this.krampus.worldPosition, 'krampus');
+    }
+    return blips;
+  }
+
   private emitHud(): void {
-    const pulseRadius = 28 * this.mods.shieldRadiusMult;
+    const novaRank = this.rogueliteRanks.simbang_supernova ?? 0;
+    const pulseRadius = (30 + novaRank * 14) * this.mods.shieldRadiusMult;
     const locked = this.delivery.lockedHouse;
+    const totalUpgrades = Object.values(this.rogueliteRanks).reduce((a, b) => a + (b ?? 0), 0);
+
     const snapshot: HudSnapshot = {
       missionTitle: this.mission.title,
       isEndless: this.mission.isEndless,
       wave: this.wave,
+      spiritLevel: this.spiritLevel,
+      spiritXpRatio: Math.max(0, Math.min(1, this.spiritXp / Math.max(1, this.spiritXpNext))),
+      activeUpgradesCount: totalUpgrades,
       score: this.score,
       combo: this.combo,
       comboMult: getComboMultiplier(this.combo),
@@ -897,7 +1041,7 @@ export class RunManager {
       timeRemainingSec: this.mission.isEndless ? 0 : Math.max(0, this.mission.durationSec - this.elapsedSec),
       elapsedSec: this.elapsedSec,
       hearts: this.hearts,
-      maxHearts: this.mods.maxHearts,
+      maxHearts: Math.max(this.mods.maxHearts, this.hearts),
       boostCharge: this.flight.boostCharge,
       boostActive: this.flight.boostActive,
       shieldCooldownRatio: this.flight.getShieldCooldownRatio(this.mods),
@@ -917,7 +1061,7 @@ export class RunManager {
           ? 'Krampus Fog'
           : this.activeWeather === 'blizzard'
             ? 'Blizzard'
-            : 'Aurora Night',
+            : 'Simbang Night',
       inventory: [...this.gifts.getInventory()],
       selectedSlot: this.gifts.getSelectedSlot(),
       lockedTargetKind: locked ? locked.requestedGift : null,
@@ -930,7 +1074,8 @@ export class RunManager {
       krampusHpRatio: this.krampus.hpRatio,
       krampusPhaseNum: this.krampus.bossPhaseNumber,
       krampusBeamWarning: this.krampus.isBeamWarning,
-      canBanishKrampus: this.krampus.canBeBanished(this.flight.position, pulseRadius)
+      canBanishKrampus: this.krampus.canBeBanished(this.flight.position, pulseRadius),
+      radarBlips: this.buildRadarBlips()
     };
     this.events.emit('hud:update', snapshot);
   }

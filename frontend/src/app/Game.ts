@@ -20,6 +20,7 @@ import { getSleighById } from '../data/sleighs';
 import { KrampusAI } from '../enemies/KrampusAI';
 import { SnowflakeVillage } from '../environment/SnowflakeVillage';
 import { createProceduralTextures, type ProceduralTexturePack } from '../graphics/ProceduralTextures';
+import { ModelManager } from '../graphics/ModelManager';
 import { CombatSystem } from '../gameplay/CombatSystem';
 import { DeliverySystem } from '../gameplay/DeliverySystem';
 import { GiftSystem } from '../gameplay/GiftSystem';
@@ -42,12 +43,14 @@ import { MainMenuUI } from '../ui/MainMenu';
 import { MobileControlsUI } from '../ui/MobileControls';
 import { ResultsScreenUI } from '../ui/ResultsScreen';
 import { SettingsModalUI } from '../ui/SettingsModal';
+import { UpgradeDraftModalUI } from '../ui/UpgradeDraftModal';
 import { WorkshopUI } from '../ui/WorkshopUI';
 
 export class Game {
   private readonly engine: Engine;
   private readonly scene: Scene;
   private readonly textures: ProceduralTexturePack;
+  private readonly models: ModelManager;
   private readonly moonDirLight: DirectionalLight;
   private readonly shadowGenerator: ShadowGenerator;
   private readonly glowLayer: GlowLayer;
@@ -81,13 +84,14 @@ export class Game {
   private readonly accountModalUI: AccountModalUI;
   private readonly leaderboardModalUI: LeaderboardModalUI;
   private readonly settingsModalUI: SettingsModalUI;
+  private readonly draftModalUI: UpgradeDraftModalUI;
 
   private readonly keysDown = new Set<string>();
   private pointerFireHeld = false;
   private lastTapLeftAt = 0;
   private lastTapRightAt = 0;
   private totalTime = 0;
-  private menuCruiseZ = 0;
+  private menuOrbitAngle = -Math.PI * 0.5;
   private suspended = false;
   private workshopDragPointerId: number | null = null;
   private workshopLastX = 0;
@@ -112,43 +116,45 @@ export class Game {
     });
     this.scene = new Scene(this.engine);
 
-    // Cinematic Moonlit Night Lighting (cool blue zenith + warm shadows + directional moonlight)
+    // Balanced Moonlit Night + Soft Warm Filipino Village Bounce Lighting (no harsh contrast or snow whiteout)
     const hemi = new HemisphericLight('hemiLight', new Vector3(0, 1, 0), this.scene);
-    hemi.intensity = 0.62;
-    hemi.diffuse = new Color3(0.68, 0.82, 1.0);
-    hemi.groundColor = new Color3(0.08, 0.14, 0.28);
+    hemi.intensity = 0.42;
+    hemi.diffuse = new Color3(0.46, 0.62, 0.9);
+    hemi.groundColor = new Color3(0.14, 0.15, 0.24);
 
     this.moonDirLight = new DirectionalLight('moonDirLight', new Vector3(0.42, -0.78, -0.46), this.scene);
-    this.moonDirLight.position = new Vector3(-28, 48, 30);
-    this.moonDirLight.intensity = 1.25;
-    this.moonDirLight.diffuse = new Color3(0.86, 0.92, 1.0);
-    this.moonDirLight.specular = new Color3(0.95, 0.98, 1.0);
+    this.moonDirLight.position = new Vector3(-28, 52, 30);
+    this.moonDirLight.intensity = 0.88;
+    this.moonDirLight.diffuse = new Color3(0.76, 0.84, 0.98);
+    this.moonDirLight.specular = new Color3(0.55, 0.65, 0.82);
 
     // Real-Time Soft Moonlight Shadows on the Snow Valley!
     this.shadowGenerator = new ShadowGenerator(1024, this.moonDirLight);
     this.shadowGenerator.useBlurExponentialShadowMap = true;
     this.shadowGenerator.blurKernel = 16;
-    this.shadowGenerator.darkness = 0.35;
+    this.shadowGenerator.darkness = 0.42;
     this.shadowGenerator.bias = 0.0015;
     this.shadowGenerator.normalBias = 0.02;
 
-    // Procedural PBR & Sky Texture Pack + 360° Aurora/Moonlight IBL Reflection Map!
+    // Procedural PBR & Sky Texture Pack + 360° Aurora/Moonlight IBL + CC0 GLB Model Manager!
     this.textures = createProceduralTextures(this.scene);
+    this.models = new ModelManager(this.scene);
     this.scene.environmentTexture = this.textures.environmentCube;
-    this.scene.environmentIntensity = 1.25;
+    this.scene.environmentIntensity = 0.72;
 
-    // Restrained Selective GlowLayer for Rudolph's nose, lanterns, Parol stars & Aurora
+    // Subtle Selective GlowLayer for Capiz Parols, Lanterns, Rudolph's Nose & Star Blaster Bolts
     this.glowLayer = new GlowLayer('magicGlow', this.scene, {
       mainTextureFixedSize: 256,
       blurKernelSize: 24
     });
-    this.glowLayer.intensity = 0.52;
+    this.glowLayer.intensity = 0.28;
 
-    this.village = new SnowflakeVillage(this.scene, this.textures);
+    this.village = new SnowflakeVillage(this.scene, this.textures, this.models);
     this.sleighRig = buildSleighRig(
       this.scene,
       getSleighById(this.progression.profile.equippedSleigh),
-      this.textures
+      this.textures,
+      this.models
     );
     this.sleighRig.setInventoryPreview(['red_star', 'green_ribbon', 'blue_snowflake', 'golden_parol']);
     for (const caster of this.sleighRig.shadowCasters) {
@@ -158,29 +164,30 @@ export class Game {
     this.camera = new CameraController(this.scene);
     this.camera.setReducedShake(this.progression.profile.reducedShake);
 
-    // ACES Filmic Tone Mapping + Selective Bloom (crisp moon craters + radiant stars/lanterns!) + FXAA
+    // Balanced ACES Filmic Tone Mapping + Selective High-Threshold Bloom (keeps snow & cottages crisp!)
     this.pipeline = new DefaultRenderingPipeline('cinematicPipeline', true, this.scene, [this.camera.camera]);
     this.pipeline.fxaaEnabled = true;
     this.pipeline.bloomEnabled = true;
-    this.pipeline.bloomThreshold = 0.86;
-    this.pipeline.bloomWeight = 0.28;
-    this.pipeline.bloomKernel = 44;
+    this.pipeline.bloomThreshold = 0.96;
+    this.pipeline.bloomWeight = 0.16;
+    this.pipeline.bloomKernel = 36;
     this.pipeline.imageProcessingEnabled = true;
     this.pipeline.imageProcessing.toneMappingEnabled = true;
     this.pipeline.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-    this.pipeline.imageProcessing.contrast = 1.12;
-    this.pipeline.imageProcessing.exposure = 1.06;
+    this.pipeline.imageProcessing.contrast = 1.0;
+    this.pipeline.imageProcessing.exposure = 0.9;
     this.pipeline.imageProcessing.vignetteEnabled = true;
-    this.pipeline.imageProcessing.vignetteWeight = 1.35;
-    this.pipeline.imageProcessing.vignetteColor = new Color4(0.02, 0.05, 0.14, 1);
+    this.pipeline.imageProcessing.vignetteWeight = 0.78;
+    this.pipeline.imageProcessing.vignetteColor = new Color4(0.02, 0.04, 0.12, 1);
 
     this.gifts = new GiftSystem(this.scene, this.textures);
     this.delivery = new DeliverySystem(this.scene, this.textures);
     this.delivery.setVisible(false);
     this.hazards = new HazardSystem(this.scene, this.textures);
-    this.krampus = new KrampusAI(this.scene, this.textures);
-    this.combat = new CombatSystem(this.scene);
-    this.setpieces = new SetpieceSystem(this.scene);
+    this.krampus = new KrampusAI(this.scene, this.textures, this.models);
+    this.combat = new CombatSystem(this.scene, this.models);
+    this.setpieces = new SetpieceSystem(this.scene, this.models);
+    this.draftModalUI = new UpgradeDraftModalUI();
 
     this.runManager = new RunManager(
       this.events,
@@ -424,7 +431,8 @@ export class Game {
       this.resultsUI.element,
       this.accountModalUI.element,
       this.leaderboardModalUI.element,
-      this.settingsModalUI.element
+      this.settingsModalUI.element,
+      this.draftModalUI.element
     );
     this.hudUI.setShowControlsHint(this.progression.profile.showControlsHint);
 
@@ -434,6 +442,12 @@ export class Game {
     });
     this.events.on('feedback:toast', (t) => {
       this.hudUI.showToast(t.text, t.subtext, t.tone);
+    });
+    this.events.on('draft:offer', (payload) => {
+      this.pointerFireHeld = false;
+      this.draftModalUI.show(payload.spiritLevel, payload.choices, payload.ranks, (pickedId) => {
+        this.runManager.applyRogueliteUpgrade(pickedId);
+      });
     });
     this.events.on('run:finished', (summary) => {
       this.state.transition('RESULTS');
@@ -526,6 +540,7 @@ export class Game {
     this.accountModalUI.close();
     this.leaderboardModalUI.close();
     this.settingsModalUI.close();
+    this.draftModalUI.hide();
     this.state.transition('PLAYING');
     this.runManager.startRun(id);
     this.sleighRig.resetTrail(this.flight.position);
@@ -610,6 +625,15 @@ export class Game {
       this.keysDown.add(code);
 
       if (this.state.screen !== 'PLAYING' || e.repeat) return;
+
+      // Instant 1/2/3 card pick when Mid-Run Roguelite Draft Modal is open!
+      if (this.draftModalUI.isOpen) {
+        if (code === 'Digit1' || code === 'Digit2' || code === 'Digit3') {
+          e.preventDefault();
+          this.draftModalUI.pickByIndex(Number(code.replace('Digit', '')) - 1);
+        }
+        return;
+      }
 
       // Double-tap A/Left or D/Right -> Instant 360° Barrel Roll Evade & Fireball Parry!
       const nowMs = performance.now();
@@ -749,32 +773,42 @@ export class Game {
     }
 
     if (this.state.screen === 'PLAYING') {
-      this.runManager.update(dt, this.totalTime, this.sampleFlightInput());
+      if (!this.draftModalUI.isOpen) {
+        this.runManager.update(dt, this.totalTime, this.sampleFlightInput());
+      }
       this.moonDirLight.position.set(
         this.flight.position.x - 24,
-        46,
+        48,
         this.flight.position.z + 24
       );
     } else if (this.state.screen !== 'PAUSED') {
-      const cruiseSpeed = this.state.screen === 'WORKSHOP' ? 4 : 11;
-      this.menuCruiseZ += dt * cruiseSpeed;
-      const hoverPos = new Vector3(
-        Math.sin(this.totalTime * 0.45) * (this.state.screen === 'WORKSHOP' ? 0 : 3.2),
-        15.5,
-        this.menuCruiseZ
-      );
-      this.moonDirLight.position.set(hoverPos.x - 24, 46, hoverPos.z + 24);
+      // Sweeping 360° scenic flight circling the Illuminated San Fernando Parol Plaza & Simbang Gabi Church!
+      const orbitRadius = this.state.screen === 'WORKSHOP' ? 0 : 44;
+      this.menuOrbitAngle += dt * (this.state.screen === 'WORKSHOP' ? 0 : 0.24);
+      const hoverPos =
+        orbitRadius === 0
+          ? new Vector3(0, 16.0, -44)
+          : new Vector3(
+              Math.cos(this.menuOrbitAngle) * orbitRadius,
+              17.4 + Math.sin(this.totalTime * 0.7) * 0.7,
+              Math.sin(this.menuOrbitAngle) * orbitRadius
+            );
+      const orbitHeading =
+        orbitRadius === 0 ? 0 : Math.atan2(-Math.sin(this.menuOrbitAngle), Math.cos(this.menuOrbitAngle));
+
+      this.moonDirLight.position.set(hoverPos.x - 24, 48, hoverPos.z + 24);
       this.sleighRig.root.position.copyFrom(hoverPos);
       this.sleighRig.updateAnimation(dt, this.totalTime, {
-        bankAngle: this.state.screen === 'WORKSHOP' ? 0 : Math.cos(this.totalTime * 0.45) * 0.12,
+        heading: orbitHeading,
+        bankAngle: orbitRadius === 0 ? 0 : 0.16,
         pitchAngle: 0,
         boosting: false,
         shieldActive: false,
         krampusAlert: false,
         invulnFlash: false
       });
-      this.village.update(dt, this.totalTime, this.menuCruiseZ, 1.0);
-      this.camera.update(dt, this.totalTime, hoverPos, 0, false);
+      this.village.update(dt, this.totalTime, hoverPos, 1.0);
+      this.camera.update(dt, this.totalTime, hoverPos, 0, false, orbitHeading);
     }
 
     this.scene.render();

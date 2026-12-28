@@ -15,7 +15,7 @@ import {
 } from '../graphics/GiftMeshBuilder';
 import type { ProceduralTexturePack } from '../graphics/ProceduralTextures';
 
-interface AerialGiftGate {
+export interface AerialGiftGate {
   root: TransformNode;
   swayPivot: TransformNode;
   giftRig: SculptedGiftRig;
@@ -24,17 +24,18 @@ interface AerialGiftGate {
   ringMat: StandardMaterial;
   kind: GiftKind;
   collected: boolean;
+  respawnTimer: number;
+  orbitAngle: number;
+  orbitRadius: number;
+  baseY: number;
   phase: number;
 }
 
-const GATE_COUNT = 7;
-const GATE_SPACING = 66;
-const GATE_LANES_X = [-15.5, -5.5, 5.5, 15.5];
+const GATE_COUNT = 10;
 
 /**
- * Manages Santa's gift inventory (6–8 slots) and recyclable floating aerial Gift Supply Gates:
- * sculpted 2-piece PBR wrapped presents suspended by 4 golden rigging cords beneath
- * festive striped silk holiday balloons!
+ * Manages Santa's gift inventory (6–8 slots) and 10 floating aerial Gift Supply Balloons
+ * drifting gracefully across all 360 degrees of the Filipino Christmas Barrio Arena!
  */
 export class GiftSystem {
   private readonly root: TransformNode;
@@ -44,10 +45,7 @@ export class GiftSystem {
   private inventory: GiftKind[] = [];
   private capacity = 6;
   private selectedSlot = 0;
-  private manualSlotLockTimer = 0;
-  private nextGateZ = 56;
-  private lastLaneIdx = -1;
-  private parolChance = 0.14;
+  private parolChance = 0.16;
 
   constructor(
     private readonly scene: Scene,
@@ -76,16 +74,18 @@ export class GiftSystem {
     this.root.setEnabled(visible);
   }
 
+  getActiveGates(): readonly AerialGiftGate[] {
+    return this.gates;
+  }
+
   private createGate(idx: number): AerialGiftGate {
     const gRoot = new TransformNode(`giftGate_${idx}`, this.scene);
     gRoot.parent = this.root;
 
-    // Pendulum sway pivot located at the balloon center so the hanging gift swings gently in winter wind
     const swayPivot = new TransformNode(`giftGateSway_${idx}`, this.scene);
     swayPivot.position.y = 3.1;
     swayPivot.parent = gRoot;
 
-    // 1. Striped Holiday Silk Hot-Air Balloon Canopy (replaces bare cyan sphere!)
     const balloonMat = new PBRMaterial(`gateBalloonPbr_${idx}`, this.scene);
     balloonMat.albedoTexture = this.textures.balloonCanopy;
     balloonMat.metallic = 0.08;
@@ -99,7 +99,6 @@ export class GiftSystem {
     balloonMesh.material = balloonMat;
     balloonMesh.parent = swayPivot;
 
-    // Tapered neck + burnished brass rigging ring + warm glowing mini burner lantern
     const neck = MeshBuilder.CreateCylinder(
       `gateNeck_${idx}`,
       { diameterTop: 0.78, diameterBottom: 0.5, height: 0.42, tessellation: 14 },
@@ -123,14 +122,12 @@ export class GiftSystem {
     burner.material = this.lanternBurnerMat;
     burner.parent = swayPivot;
 
-    // Brass decorative finial cap atop the balloon
     const topCap = MeshBuilder.CreateSphere(`gateBalloonCap_${idx}`, { diameter: 0.34, segments: 8 }, this.scene);
     topCap.scaling.y = 0.55;
     topCap.position.y = 1.56;
     topCap.material = this.brassMat;
     topCap.parent = swayPivot;
 
-    // 2. Sculpted Realistic 2-Piece PBR Wrapped Gift Box suspended beneath the balloon!
     const giftRig = buildSculptedGiftMesh(this.scene, this.textures, {
       namePrefix: `gatePresent_${idx}`,
       size: 1.75,
@@ -139,7 +136,6 @@ export class GiftSystem {
     giftRig.root.position.y = -3.1;
     giftRig.root.parent = swayPivot;
 
-    // 3. Four Taut Braided Golden Harness Cords from Balloon Collar to the 4 Lid Corners!
     const topR = 0.26;
     const botR = 0.86;
     const topY = -1.24;
@@ -157,7 +153,6 @@ export class GiftSystem {
       cord.parent = swayPivot;
     }
 
-    // 4. Delicate Translucent Pickup Aura Ring (guides players cleanly without washing out the present)
     const ringMat = new StandardMaterial(`gateRingMat_${idx}`, this.scene);
     ringMat.alpha = 0.56;
     ringMat.diffuseColor = Color3.Black();
@@ -181,22 +176,26 @@ export class GiftSystem {
       ringMat,
       kind: 'red_star',
       collected: false,
+      respawnTimer: 0,
+      orbitAngle: (idx / GATE_COUNT) * Math.PI * 2,
+      orbitRadius: 34 + (idx % 3) * 24,
+      baseY: 14.5 + (idx % 3) * 2.8,
       phase: idx * 1.15
     };
   }
 
-  private configureGate(gate: AerialGiftGate, zPos: number): void {
-    // Spread across distinct horizontal lanes so gift balloons never stack single-file in front of Santa!
-    let laneIdx = Math.floor(Math.random() * GATE_LANES_X.length);
-    if (laneIdx === this.lastLaneIdx) {
-      laneIdx = (laneIdx + 1 + Math.floor(Math.random() * (GATE_LANES_X.length - 1))) % GATE_LANES_X.length;
-    }
-    this.lastLaneIdx = laneIdx;
-    const x = GATE_LANES_X[laneIdx] + (Math.random() - 0.5) * 3.0;
-    const y = 14.2 + Math.random() * 5.2;
-    gate.root.position.set(x, y, zPos);
-    gate.root.scaling.setAll(0.82);
+  private configureGate(gate: AerialGiftGate, idx: number): void {
+    gate.orbitAngle = (idx / GATE_COUNT) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+    gate.orbitRadius = 28 + Math.random() * 62;
+    gate.baseY = 13.8 + Math.random() * 6.4;
+    gate.root.position.set(
+      Math.cos(gate.orbitAngle) * gate.orbitRadius,
+      gate.baseY,
+      Math.sin(gate.orbitAngle) * gate.orbitRadius
+    );
+    gate.root.scaling.setAll(0.84);
     gate.collected = false;
+    gate.respawnTimer = 0;
     gate.root.setEnabled(true);
 
     const isParol = Math.random() < this.parolChance;
@@ -224,18 +223,13 @@ export class GiftSystem {
   reset(capacity: number, parolChance: number): void {
     this.capacity = capacity;
     this.parolChance = parolChance;
-    // Start fully stocked with balanced variety so players can deliver right away!
     const starter: GiftKind[] = ['red_star', 'green_ribbon', 'blue_snowflake', 'red_star', 'green_ribbon', 'blue_snowflake'];
     this.inventory = starter.slice(0, capacity);
     this.selectedSlot = 0;
-    this.manualSlotLockTimer = 0;
-    this.nextGateZ = 56;
-    this.lastLaneIdx = -1;
 
-    for (const gate of this.gates) {
-      this.configureGate(gate, this.nextGateZ);
-      this.nextGateZ += GATE_SPACING;
-    }
+    this.gates.forEach((gate, i) => {
+      this.configureGate(gate, i);
+    });
   }
 
   getInventory(): GiftKind[] {
@@ -250,28 +244,21 @@ export class GiftSystem {
   selectSlotManual(index: number): void {
     if (index >= 0 && index < this.inventory.length) {
       this.selectedSlot = index;
-      this.manualSlotLockTimer = 2.4;
     }
   }
 
   cycleSlot(): void {
     if (this.inventory.length === 0) return;
     this.selectedSlot = (this.selectedSlot + 1) % this.inventory.length;
-    this.manualSlotLockTimer = 2.4;
   }
 
   cycleSlotPrev(): void {
     if (this.inventory.length === 0) return;
     this.selectedSlot = (this.selectedSlot - 1 + this.inventory.length) % this.inventory.length;
-    this.manualSlotLockTimer = 2.4;
   }
 
-  /**
-   * Manual skill-matching mode: players choose the exact matching gift slot with Q / Scroll / 1–8
-   * (removed passive auto-switch so matching chimneys requires genuine skill!).
-   */
   suggestSlotForRequest(_requested: GiftKind | null): void {
-    // Intentionally manual — player selects gift color actively for real challenge!
+    // Manual skill matching!
   }
 
   consumeSelectedGift(): GiftKind | null {
@@ -279,7 +266,6 @@ export class GiftSystem {
     const idx = this.getSelectedSlot();
     const [removed] = this.inventory.splice(idx, 1);
     this.selectedSlot = Math.max(0, Math.min(this.selectedSlot, this.inventory.length - 1));
-    this.manualSlotLockTimer = 0;
     return removed ?? null;
   }
 
@@ -305,52 +291,42 @@ export class GiftSystem {
     pickupRadiusMult: number,
     onPickup: (kind: GiftKind, wasAdded: boolean) => void
   ): void {
-    if (this.manualSlotLockTimer > 0) {
-      this.manualSlotLockTimer = Math.max(0, this.manualSlotLockTimer - dt);
-    }
+    const pickupRadius = 5.2 * pickupRadiusMult;
+    const magnetRadius = pickupRadius * 2.4;
 
-    const pickupRadius = 4.6 * pickupRadiusMult;
-    const magnetRadius = pickupRadius * 2.1;
-
-    for (const gate of this.gates) {
-      // Recycle missed balloons shortly behind Santa (BEFORE they ever reach the camera lens at z - 13!)
-      if (gate.root.position.z < sleighPos.z - 5.5) {
-        this.nextGateZ = Math.max(this.nextGateZ, sleighPos.z + 95);
-        this.configureGate(gate, this.nextGateZ);
-        this.nextGateZ += GATE_SPACING;
-        continue;
+    this.gates.forEach((gate, idx) => {
+      if (gate.collected) {
+        gate.respawnTimer -= dt;
+        if (gate.respawnTimer <= 0) {
+          this.configureGate(gate, idx);
+        }
+        return;
       }
 
-      if (gate.collected) continue;
+      // Gently orbit around the Christmas Barrio Plaza
+      gate.orbitAngle += dt * (0.045 + (idx % 3) * 0.015);
+      const targetX = Math.cos(gate.orbitAngle) * gate.orbitRadius;
+      const targetZ = Math.sin(gate.orbitAngle) * gate.orbitRadius;
 
-      // Smoothly shrink away any missed balloon once it passes behind Santa so it never blocks the camera
-      const zRel = gate.root.position.z - sleighPos.z;
-      if (zRel < -1.5) {
-        const fade = Math.max(0.05, 1 - (-1.5 - zRel) / 3.8);
-        gate.root.scaling.setAll(0.82 * fade);
+      const dist = Vector3.Distance(sleighPos, gate.root.position);
+      if (dist < magnetRadius && dist > pickupRadius * 0.4) {
+        Vector3.LerpToRef(gate.root.position, sleighPos, Math.min(1, dt * 5.2 * pickupRadiusMult), gate.root.position);
       } else {
-        gate.root.scaling.setAll(0.82);
+        gate.root.position.x += (targetX - gate.root.position.x) * Math.min(1, dt * 1.4);
+        gate.root.position.z += (targetZ - gate.root.position.z) * Math.min(1, dt * 1.4);
+        gate.root.position.y = gate.baseY + Math.sin(time * 2.2 + gate.phase) * 0.7;
       }
 
-      // Natural winter wind sway + graceful hanging present spin
       gate.swayPivot.rotation.z = Math.sin(time * 2.1 + gate.phase) * 0.085;
       gate.swayPivot.rotation.y += dt * 0.65;
-      gate.swayPivot.position.y = 3.1 + Math.sin(time * 2.8 + gate.phase) * 0.3;
       gate.ringMesh.rotation.y -= dt * 1.4;
-      gate.ringMesh.position.y = Math.sin(time * 2.8 + gate.phase) * 0.3;
       if (gate.giftRig.parolCrest && gate.kind === 'golden_parol') {
         gate.giftRig.parolCrest.rotation.y += dt * 2.2;
       }
 
-      const dist = Vector3.Distance(sleighPos, gate.root.position);
-
-      // Only magnet-pull balloons AHEAD of Santa (never drag a passed balloon back across the camera!)
-      if (zRel >= -1.2 && dist < magnetRadius && dist > pickupRadius * 0.5) {
-        Vector3.LerpToRef(gate.root.position, sleighPos, Math.min(1, dt * 4.5 * pickupRadiusMult), gate.root.position);
-      }
-
       if (dist <= pickupRadius) {
         gate.collected = true;
+        gate.respawnTimer = 8.5;
         gate.root.setEnabled(false);
         const added = this.addGift(gate.kind);
         if (added && this.inventory.length <= 2) {
@@ -358,7 +334,7 @@ export class GiftSystem {
         }
         onPickup(gate.kind, added);
       }
-    }
+    });
   }
 
   dispose(): void {

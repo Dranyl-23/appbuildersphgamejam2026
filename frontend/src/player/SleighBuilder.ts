@@ -14,7 +14,9 @@ import '@babylonjs/core/Particles/particleSystemComponent';
 import type { GiftKind } from '../data/gifts';
 import type { SleighDefinition } from '../data/sleighs';
 import { buildSculptedGiftMesh, type SculptedGiftRig } from '../graphics/GiftMeshBuilder';
+import type { ModelManager } from '../graphics/ModelManager';
 import type { ProceduralTexturePack } from '../graphics/ProceduralTextures';
+import { ReindeerGallopAnimator } from './ReindeerGallopAnimator';
 
 export interface SleighRig {
   root: TransformNode;
@@ -26,6 +28,8 @@ export interface SleighRig {
   shadowCasters: Mesh[];
   setSkin: (skin: SleighDefinition) => void;
   setInventoryPreview: (gifts: GiftKind[]) => void;
+  setParolDronesActive: (count: number) => void;
+  getDroneWorldPositions: () => Vector3[];
   triggerThrowAnim: () => void;
   triggerFrostNovaWave: () => void;
   resetTrail: (pos: Vector3) => void;
@@ -33,6 +37,7 @@ export interface SleighRig {
     dt: number,
     time: number,
     params: {
+      heading?: number;
       bankAngle: number;
       barrelRollAngle?: number;
       pitchAngle: number;
@@ -96,7 +101,8 @@ function makeEmissiveStd(
 export function buildSleighRig(
   scene: Scene,
   initialSkin: SleighDefinition,
-  textures: ProceduralTexturePack
+  textures: ProceduralTexturePack,
+  models?: ModelManager
 ): SleighRig {
   const root = new TransformNode('sleighRoot', scene);
   const bodyTilt = new TransformNode('sleighBodyTilt', scene);
@@ -516,10 +522,10 @@ export function buildSleighRig(
   toySack.parent = bodyTilt;
 
   const sleighWarmLight = new PointLight('sleighLanternLight', new Vector3(0, 2.4, 2.3), scene);
-  sleighWarmLight.diffuse = new Color3(1.0, 0.78, 0.36);
-  sleighWarmLight.specular = new Color3(1.0, 0.88, 0.56);
-  sleighWarmLight.intensity = 2.1;
-  sleighWarmLight.range = 22;
+  sleighWarmLight.diffuse = new Color3(1.0, 0.74, 0.34);
+  sleighWarmLight.specular = new Color3(0.95, 0.82, 0.5);
+  sleighWarmLight.intensity = 1.25;
+  sleighWarmLight.range = 18;
   sleighWarmLight.parent = bodyTilt;
 
   // --- SLEIGH VARIANT DECORATIONS ---
@@ -600,9 +606,9 @@ export function buildSleighRig(
   const ribbonMat = new StandardMaterial('stardustRibbonMat', scene);
   ribbonMat.emissiveTexture = textures.stardustRibbon;
   ribbonMat.opacityTexture = textures.stardustRibbon;
-  ribbonMat.emissiveColor = new Color3(1.0, 0.84, 0.32);
+  ribbonMat.emissiveColor = new Color3(0.92, 0.72, 0.24);
   ribbonMat.diffuseColor = Color3.Black();
-  ribbonMat.alpha = 0.88;
+  ribbonMat.alpha = 0.54;
   ribbonMat.alphaMode = 1; // ALPHA_ADD
   ribbonMat.backFaceCulling = false;
   ribbonMat.disableLighting = true;
@@ -963,6 +969,7 @@ export function buildSleighRig(
     legs: ArticulatedLeg[];
     phaseOffset: number;
     baseY: number;
+    gallopAnimator?: ReindeerGallopAnimator;
   }
   const deerTeam: DeerAnimParts[] = [];
   const hoofTrailSystems: ParticleSystem[] = [];
@@ -1263,13 +1270,107 @@ export function buildSleighRig(
     deerTeam.push({ root: dRoot, neckPivot, legs, phaseOffset: spec.phase, baseY: spec.pos.y });
   }
 
-  // --- SNOW SHIELD ENERGY DOME ---
+  // --- SNOW SHIELD ENERGY DOME & TWIN ORBITING CAPIZ PAROL WING-DRONES (Roguelite Upgrade!) ---
   const shieldMat = makeEmissiveStd(scene, 'snowShieldMat', [0.35, 0.9, 1.0], 0.22);
   const shieldSphere = MeshBuilder.CreateSphere('snowShieldSphere', { diameter: 6.8, segments: 18 }, scene);
   shieldSphere.position.set(0, 1.2, 1.2);
   shieldSphere.material = shieldMat;
   shieldSphere.parent = root;
   shieldSphere.isVisible = false;
+
+  const parolDroneNodes: TransformNode[] = [];
+  const droneStarMat = makeEmissiveStd(scene, 'parolDroneStarMat', [1.0, 0.9, 0.36], 1);
+  const droneRingMat = makeEmissiveStd(scene, 'parolDroneRingMat', [0.38, 0.96, 0.92], 1);
+  for (let d = 0; d < 2; d++) {
+    const dNode = new TransformNode(`parolWingDrone_${d}`, scene);
+    dNode.parent = root;
+    const core = MeshBuilder.CreatePolyhedron(`pDroneCore_${d}`, { type: 1, size: 0.45 }, scene);
+    core.material = droneStarMat;
+    core.parent = dNode;
+    const ring = MeshBuilder.CreateTorus(`pDroneRing_${d}`, { diameter: 1.35, thickness: 0.1, tessellation: 18 }, scene);
+    ring.material = droneRingMat;
+    ring.parent = dNode;
+    dNode.setEnabled(false);
+    parolDroneNodes.push(dNode);
+  }
+  let activeDroneCount = 0;
+
+  // Asynchronously mount real 20k-triangle CC0 `.glb` models (`santa-sleigh.glb`, `santa-claus.glb`, `reindeer.glb`)!
+  if (models) {
+    void (async () => {
+      await models.preload(['santa_sleigh', 'santa_claus', 'reindeer']);
+
+      const glbSleigh = models.instantiate('santa_sleigh', {
+        name: 'glbHeroSleigh',
+        targetMaxExtent: 5.4,
+        groundAtY0: true,
+        emissiveTint: [0.035, 0.02, 0.015],
+        parent: bodyTilt
+      });
+      if (glbSleigh) {
+        glbSleigh.root.position.set(0, -0.25, 0.1);
+        // Hide procedural hull & runner meshes while keeping lanterns, gift rack, cannons & trails!
+        for (const m of bodyTilt.getChildMeshes(false)) {
+          if (
+            m.name.startsWith('sleighCurved') ||
+            m.name.startsWith('sleighGoldRail') ||
+            m.name.startsWith('sleighKeelTrim') ||
+            m.name.startsWith('sleighSideScroll') ||
+            m.name.startsWith('sleighBack') ||
+            m.name.startsWith('sleighProw') ||
+            m.name.startsWith('sleighCushion') ||
+            m.name.startsWith('sleighSeatBack') ||
+            m.name.startsWith('sleighRunner') ||
+            m.name.startsWith('sleighRearRunner') ||
+            m.name.startsWith('sleighStrut')
+          ) {
+            m.isVisible = false;
+          }
+        }
+      }
+
+      const glbSanta = models.instantiate('santa_claus', {
+        name: 'glbHeroSanta',
+        targetHeight: 2.35,
+        groundAtY0: true,
+        emissiveTint: [0.035, 0.02, 0.02],
+        parent: santaRoot
+      });
+      if (glbSanta) {
+        glbSanta.root.position.set(0, 0.36, 0.05);
+        for (const m of santaRoot.getChildMeshes(false)) {
+          if (!m.name.includes('glbHeroSanta') && !m.name.startsWith('santaScarf')) {
+            m.isVisible = false;
+          }
+        }
+      }
+
+      for (let i = 0; i < deerTeam.length; i++) {
+        const deer = deerTeam[i];
+        const glbDeer = models.instantiate('reindeer', {
+          name: `glbHeroDeer_${i}`,
+          targetHeight: 2.15,
+          groundAtY0: true,
+          emissiveTint: [0.03, 0.022, 0.016],
+          cloneMeshes: true,
+          parent: deer.root
+        });
+        if (glbDeer) {
+          glbDeer.root.position.set(0, -0.82, 0);
+          deer.gallopAnimator = new ReindeerGallopAnimator(glbDeer.meshes);
+          for (const m of deer.root.getChildMeshes(false)) {
+            if (
+              !m.name.includes(`glbHeroDeer_${i}`) &&
+              !m.name.includes('rudolphNoseHalo') &&
+              !m.name.includes('hoofEmitter')
+            ) {
+              m.isVisible = false;
+            }
+          }
+        }
+      }
+    })();
+  }
 
   let throwAnimTimer = 0;
   let boostBlend = 0;
@@ -1325,6 +1426,19 @@ export function buildSleighRig(
     }
   };
 
+  const setParolDronesActive = (count: number): void => {
+    activeDroneCount = Math.max(0, Math.min(2, count));
+    parolDroneNodes.forEach((n, idx) => n.setEnabled(idx < activeDroneCount));
+  };
+
+  const getDroneWorldPositions = (): Vector3[] => {
+    const out: Vector3[] = [];
+    for (let i = 0; i < activeDroneCount; i++) {
+      out.push(parolDroneNodes[i].getAbsolutePosition().clone());
+    }
+    return out;
+  };
+
   const triggerThrowAnim = (): void => {
     throwAnimTimer = 0.3;
   };
@@ -1355,6 +1469,7 @@ export function buildSleighRig(
     dt: number,
     time: number,
     params: {
+      heading?: number;
       bankAngle: number;
       barrelRollAngle?: number;
       pitchAngle: number;
@@ -1365,6 +1480,9 @@ export function buildSleighRig(
       invulnFlash: boolean;
     }
   ): void => {
+    const heading = params.heading ?? 0;
+    root.rotation.y = heading;
+
     const rollAngle = params.barrelRollAngle ?? 0;
     const isRolling = Math.abs(rollAngle) > 0.01;
     bodyTilt.position.y = Math.sin(time * 3.1) * 0.16;
@@ -1372,10 +1490,24 @@ export function buildSleighRig(
     bodyTilt.rotation.x = params.pitchAngle;
     bodyTilt.setEnabled(!params.invulnFlash || Math.floor(time * 16) % 2 === 0);
 
-    // Sweeping undulating 3D Golden Stardust Ribbon Trail!
+    // Orbit Twin Capiz Parol Wing-Drones gracefully around Santa when drafted!
+    for (let d = 0; d < activeDroneCount; d++) {
+      const ang = time * 2.8 + d * Math.PI;
+      parolDroneNodes[d].position.set(Math.cos(ang) * 3.8, 1.8 + Math.sin(time * 4 + d) * 0.45, 0.8 + Math.sin(ang) * 2.2);
+      parolDroneNodes[d].rotation.y += dt * 3.5;
+      parolDroneNodes[d].rotation.z += dt * 2.0;
+    }
+
+    // Sweeping undulating 3D Golden Stardust Ribbon Trail anchored behind Santa's 360° heading!
     ribbonWavePhase += dt * (4.5 + boostBlend * 4.0);
     trailSampleAccum += dt;
-    const headPt = new Vector3(root.position.x, root.position.y + 0.25 + bodyTilt.position.y, root.position.z - 2.15);
+    const fwdX = Math.sin(heading);
+    const fwdZ = Math.cos(heading);
+    const headPt = new Vector3(
+      root.position.x - fwdX * 2.2,
+      root.position.y + 0.25 + bodyTilt.position.y,
+      root.position.z - fwdZ * 2.2
+    );
     if (trailSampleAccum >= 0.036) {
       trailSampleAccum = 0;
       for (let i = 0; i < TRAIL_SEGS - 1; i++) {
@@ -1398,13 +1530,13 @@ export function buildSleighRig(
     flutterPhase += dt * (11 + boostBlend * 10);
     gallopPhase += dt * (9.2 + boostBlend * 4.5);
 
-    ribbonMat.alpha = Math.min(1, 0.86 + boostBlend * 0.14 + (params.feverActive ? 0.14 : 0));
+    ribbonMat.alpha = Math.min(0.84, 0.52 + boostBlend * 0.18 + (params.feverActive ? 0.14 : 0));
     if (params.feverActive) {
-      ribbonMat.emissiveColor.set(1.0, 0.94, 0.52);
+      ribbonMat.emissiveColor.set(0.98, 0.88, 0.44);
     } else if (isRolling) {
-      ribbonMat.emissiveColor.set(0.45, 0.96, 1.0);
+      ribbonMat.emissiveColor.set(0.38, 0.88, 0.96);
     } else {
-      ribbonMat.emissiveColor.set(1.0, 0.84, 0.32);
+      ribbonMat.emissiveColor.set(0.92, 0.72, 0.24);
     }
 
     // Barrel Roll / Fever glowing helix ring around sleigh!
@@ -1470,10 +1602,12 @@ export function buildSleighRig(
       const stride = Math.sin(phase);
       const strideCos = Math.cos(phase);
 
-      deer.root.position.y = deer.baseY + stride * 0.28;
-      deer.root.rotation.x = strideCos * 0.16;
+      // Natural flying stag bounding arc: chest pitches UPWARD (-rotation.x) on forward reach & levels on tuck!
+      deer.root.position.y = deer.baseY + stride * 0.24;
+      deer.root.rotation.x = -Math.sin(phase - 0.35) * 0.13;
       deer.root.rotation.z = params.bankAngle * 0.85;
       deer.neckPivot.rotation.x = -strideCos * 0.14;
+      deer.gallopAnimator?.update(phase, boostBlend + (params.feverActive ? 0.4 : 0));
 
       for (const leg of deer.legs) {
         const legPhase = leg.isFront ? phase + leg.side * 0.28 : phase + Math.PI + leg.side * 0.28;
@@ -1536,6 +1670,8 @@ export function buildSleighRig(
     shadowCasters,
     setSkin,
     setInventoryPreview,
+    setParolDronesActive,
+    getDroneWorldPositions,
     triggerThrowAnim,
     triggerFrostNovaWave,
     resetTrail,

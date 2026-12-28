@@ -10,7 +10,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          babylon: ['@babylonjs/core']
+          babylon: ['@babylonjs/core', '@babylonjs/loaders']
         }
       }
     }

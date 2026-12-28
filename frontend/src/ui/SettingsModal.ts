@@ -209,11 +209,11 @@ export class SettingsModalUI {
                 </div>
 
                 <div class="keybind-grid">
-                  <div class="keybind-row"><span>3D Fly &amp; Dive</span><span class="keycap-badge">WASD / Arrows</span></div>
+                  <div class="keybind-row"><span>360° Steer &amp; Altitude</span><span class="keycap-badge">WASD / Arrows</span></div>
                   <div class="keybind-row"><span>Star Blaster</span><span class="keycap-badge">Click / F</span></div>
                   <div class="keybind-row"><span>Drop Gift</span><span class="keycap-badge">Space</span></div>
                   <div class="keybind-row"><span>Barrel Roll</span><span class="keycap-badge">R-Click / Ctrl</span></div>
-                  <div class="keybind-row"><span>Switch Gift</span><span class="keycap-badge">Q / Scroll / 1–8</span></div>
+                  <div class="keybind-row"><span>Switch Gift / Draft</span><span class="keycap-badge">Q / Scroll / 1–3</span></div>
                   <div class="keybind-row"><span>Boost / Shield</span><span class="keycap-badge">Shift / E</span></div>
                 </div>
               </section>

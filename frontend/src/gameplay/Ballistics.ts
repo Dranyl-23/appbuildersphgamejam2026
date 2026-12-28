@@ -10,14 +10,18 @@ export interface BallisticPreviewResult {
 }
 
 /**
- * Computes initial projectile velocity from the sleigh's current motion so gifts arc
- * smoothly ahead of Santa into the player's visual sweet spot.
+ * Computes initial projectile velocity along Santa's true 360-degree horizontal flight
+ * vector so gifts arc smoothly ahead of the sleigh in any compass direction.
  */
 export function computeGiftLaunchVelocity(sleighVelocity: Vector3): Vector3 {
+  const horizSpeed = Math.hypot(sleighVelocity.x, sleighVelocity.z);
+  const dirX = horizSpeed > 0.1 ? sleighVelocity.x / horizSpeed : 0;
+  const dirZ = horizSpeed > 0.1 ? sleighVelocity.z / horizSpeed : 1;
+  const launchSpeed = Math.max(18, horizSpeed * 0.96 + 4.5);
   return new Vector3(
-    sleighVelocity.x * 0.55,
-    3.6, // slight upward lob for a readable celebratory parabola
-    Math.max(18, sleighVelocity.z * 0.96 + 4.5)
+    dirX * launchSpeed,
+    3.6, // crisp upward lob for a readable celebratory parabola
+    dirZ * launchSpeed
   );
 }
 

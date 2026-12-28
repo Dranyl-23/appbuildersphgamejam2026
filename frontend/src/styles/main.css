@@ -1670,10 +1670,214 @@ input:focus-visible,
   min-height: 14px;
 }
 
+/* Bayanihan Spirit XP Bar (Charges Mid-Run Roguelite Card Draft!) */
+.spirit-xp-strip {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  pointer-events: none;
+  z-index: 18;
+}
+.spirit-xp-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--brass-bright);
+  white-space: nowrap;
+}
+.spirit-xp-track {
+  width: 150px;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.spirit-xp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--aurora), var(--brass-light));
+  box-shadow: 0 0 10px rgba(142, 245, 231, 0.6);
+  transition: width 0.14s ease;
+}
+.spirit-xp-next {
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--aurora-bright);
+  white-space: nowrap;
+}
+
+/* 360-Degree Barrio Plaza Brass Mini-Radar */
+.hud-radar-shell {
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  padding: 7px 7px 5px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+  z-index: 16;
+}
+#hud-radar {
+  display: block;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  border: 1.5px solid var(--brass-line-strong);
+}
+.hud-radar-label {
+  font-family: var(--font-display);
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--brass-light);
+}
+
+/* Mid-Run Roguelite Upgrade Draft Modal */
+.draft-shell {
+  max-width: 960px;
+  padding: 24px 26px;
+  gap: 18px;
+}
+.draft-header {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.draft-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.draft-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 18px 16px 16px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--brass-line-strong);
+  background: linear-gradient(168deg, rgba(18, 28, 56, 0.96), rgba(8, 14, 30, 0.98));
+  color: var(--text-warm);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.18s var(--ease-out), border-color 0.18s ease, box-shadow 0.2s ease;
+}
+.draft-card:hover {
+  transform: translateY(-5px);
+  border-color: var(--brass-bright);
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.6), 0 0 26px rgba(242, 207, 126, 0.32);
+}
+.draft-card.aurora:hover {
+  border-color: var(--aurora-bright);
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.6), 0 0 26px rgba(51, 207, 185, 0.34);
+}
+.draft-card.crimson:hover {
+  border-color: var(--krampus-bright);
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.6), 0 0 26px rgba(232, 69, 82, 0.36);
+}
+.draft-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.draft-tag {
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--brass-light);
+}
+.draft-icon-wrap {
+  width: 54px;
+  height: 54px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(242, 207, 126, 0.14);
+  border: 1.5px solid rgba(242, 207, 126, 0.45);
+  color: var(--brass-bright);
+}
+.draft-icon-wrap.aurora {
+  background: rgba(51, 207, 185, 0.14);
+  border-color: rgba(142, 245, 231, 0.48);
+  color: var(--aurora-bright);
+}
+.draft-icon-wrap.crimson {
+  background: rgba(214, 51, 108, 0.16);
+  border-color: rgba(255, 107, 139, 0.48);
+  color: #ff9cb0;
+}
+.draft-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.04rem;
+  font-weight: 800;
+  color: var(--text-warm);
+  line-height: 1.2;
+}
+.draft-rank-pill {
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: rgba(255, 241, 204, 0.1);
+  border: 1px solid rgba(242, 207, 126, 0.32);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-frost);
+}
+.draft-rank-pill strong {
+  color: var(--brass-bright);
+}
+.draft-summary {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.48;
+  color: var(--text-frost);
+}
+.draft-flavor {
+  margin-top: auto;
+  font-family: var(--font-story);
+  font-style: italic;
+  font-size: 0.76rem;
+  color: var(--brass-light);
+  opacity: 0.92;
+}
+.draft-select-cta {
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(242, 207, 126, 0.22), rgba(200, 142, 46, 0.24));
+  border: 1px solid rgba(242, 207, 126, 0.48);
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--brass-bright);
+}
+
 /* Multi-Phase Krampus Boss Health Bar */
 .boss-hp-banner {
   position: absolute;
-  top: 68px;
+  top: 96px;
   left: 50%;
   transform: translateX(-50%);
   width: min(460px, calc(100vw - 24px));
@@ -2745,8 +2949,36 @@ input:focus-visible,
     gap: 4px;
   }
   .boss-hp-banner {
-    top: 96px;
+    top: 122px;
     padding: 7px 10px 8px;
+  }
+  .spirit-xp-strip {
+    top: 94px;
+    padding: 4px 10px;
+    gap: 7px;
+  }
+  .spirit-xp-track {
+    width: 92px;
+  }
+  .spirit-xp-next {
+    display: none;
+  }
+  .hud-radar-shell {
+    left: auto;
+    right: 10px;
+    bottom: auto;
+    top: 132px;
+    padding: 4px;
+  }
+  #hud-radar {
+    width: 78px;
+    height: 78px;
+  }
+  .hud-radar-label {
+    display: none;
+  }
+  .draft-cards-grid {
+    grid-template-columns: 1fr;
   }
   .boss-hp-title {
     font-size: 0.72rem;
@@ -2755,7 +2987,7 @@ input:focus-visible,
     font-size: 0.6rem;
   }
   .toast-feed {
-    top: 156px;
+    top: 168px;
     width: calc(100vw - 24px);
   }
   .target-lock-pill {

@@ -12,6 +12,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Particles/particleSystemComponent';
 
 import { GAME_CONFIG } from '../app/GameConfig';
+import type { ModelManager } from '../graphics/ModelManager';
 import type { ProceduralTexturePack } from '../graphics/ProceduralTextures';
 
 export type KrampusPhase = 'dormant' | 'foreshadow' | 'warning' | 'chasing' | 'staggered' | 'stunned';
@@ -74,11 +75,35 @@ export class KrampusAI {
 
   constructor(
     private readonly scene: Scene,
-    textures: ProceduralTexturePack
+    textures: ProceduralTexturePack,
+    models?: ModelManager
   ) {
     this.root = new TransformNode('krampusRoot', scene);
     this.body = new TransformNode('krampusBody', scene);
     this.body.parent = this.root;
+
+    // Asynchronously mount real 20k-triangle CC0 Armored Demon Lord `.glb` for Krampus Boss!
+    if (models) {
+      void models
+        .instantiateAsync('krampus_boss', {
+          name: 'glbKrampusDemonLord',
+          targetHeight: 8.8,
+          groundAtY0: false,
+          rotationY: Math.PI,
+          emissiveTint: [0.16, 0.03, 0.05],
+          parent: this.body
+        })
+        .then((inst) => {
+          if (!inst) return;
+          inst.root.position.set(0, 1.2, 0);
+          // Hide all primitive torso/head/wings/arms while keeping glowing hellfire light, smoke mist, embers & beams!
+          for (const m of this.body.getChildMeshes(false)) {
+            if (!m.name.includes('glbKrampusDemonLord') && !m.name.includes('kSmokeEmitter')) {
+              m.isVisible = false;
+            }
+          }
+        });
+    }
 
     // --- DARK-FANTASY PBR MATERIALS (Charcoal Beast Fur, Veined Leather, Forged Iron, Molten Ember) ---
     const furMat = new PBRMaterial('krampusFurPbr', scene);
@@ -875,7 +900,8 @@ export class KrampusAI {
     dt: number,
     time: number,
     sleighPos: Vector3,
-    sleighSpeedZ: number,
+    sleighVel: Vector3,
+    sleighHeading: number,
     isEvadingOrShielded: boolean,
     callbacks: {
       onForeshadow: () => void;
@@ -888,7 +914,12 @@ export class KrampusAI {
       onEscaped: () => void;
     }
   ): void {
-    // Update active magma fireballs with Barrel Roll Parry + Graze detection!
+    const fwdX = Math.sin(sleighHeading);
+    const fwdZ = Math.cos(sleighHeading);
+    const rightX = Math.cos(sleighHeading);
+    const rightZ = -Math.sin(sleighHeading);
+
+    // Update active magma fireballs with Barrel Roll Parry + Graze detection in full 360° space!
     for (let i = this.orbs.length - 1; i >= 0; i--) {
       const o = this.orbs[i];
       o.age += dt;
@@ -900,8 +931,7 @@ export class KrampusAI {
       o.root.scaling.setAll(1 + Math.sin(time * 24 + i) * 0.1);
 
       const dist = Vector3.Distance(o.pos, sleighPos);
-      // Timed Barrel Roll or active Snow Shield PARRIES fireballs straight back into Krampus!
-      if (isEvadingOrShielded && dist < 5.4) {
+      if (isEvadingOrShielded && dist < 5.6) {
         const origin = o.pos.clone();
         o.root.dispose(false, true);
         this.orbs.splice(i, 1);
@@ -914,11 +944,11 @@ export class KrampusAI {
         callbacks.onHitPlayer('Struck by Krampus Shadow Fire!');
         continue;
       }
-      if (!o.grazed && o.pos.z < sleighPos.z + 2.5 && dist < GAME_CONFIG.combat.grazeRadius) {
+      if (!o.grazed && dist < GAME_CONFIG.combat.grazeRadius) {
         o.grazed = true;
         callbacks.onGrazed();
       }
-      if (o.age > 3.4 || o.pos.z < sleighPos.z - 16) {
+      if (o.age > 3.6 || dist > 110) {
         o.root.dispose(false, true);
         this.orbs.splice(i, 1);
       }
@@ -932,6 +962,12 @@ export class KrampusAI {
       this.body.scaling.setAll(flash);
     } else {
       this.body.scaling.setAll(1);
+    }
+
+    // Face Krampus menacingly toward Santa at all 360° angles!
+    if (this.root.isEnabled() && this.phase !== 'stunned') {
+      const toSanta = sleighPos.subtract(this.root.position);
+      this.root.rotation.y = Math.atan2(toSanta.x, toSanta.z) + Math.PI;
     }
 
     // Powerful articulated wing beats, menacing claw sway, tattered cloak flutter & hellfire flicker!
@@ -983,7 +1019,11 @@ export class KrampusAI {
         this.krampusLight.intensity = 2.8;
         this.smokeAura.start();
         this.emberSparks.start();
-        this.root.position.set(sleighPos.x + 14, sleighPos.y + 8, sleighPos.z + 30);
+        this.root.position.set(
+          sleighPos.x + fwdX * 34 + rightX * 14,
+          sleighPos.y + 8,
+          sleighPos.z + fwdZ * 34 + rightZ * 14
+        );
         callbacks.onChaseStart();
       }
       return;
@@ -991,12 +1031,15 @@ export class KrampusAI {
 
     if (this.phase === 'warning') {
       this.phaseTimer -= dt;
-      const target = new Vector3(sleighPos.x * 0.55, sleighPos.y + 3.0, sleighPos.z + 24);
+      const target = new Vector3(
+        sleighPos.x + fwdX * 28,
+        sleighPos.y + 3.0,
+        sleighPos.z + fwdZ * 28
+      );
       Vector3.LerpToRef(this.root.position, target, Math.min(1, dt * 3.8), this.root.position);
-      this.body.rotation.y = Math.sin(time * 3) * 0.18;
       if (this.phaseTimer <= 0) {
         this.phase = 'chasing';
-        this.phaseTimer = 26.0; // Generous duel duration so multi-phase boss fight feels epic!
+        this.phaseTimer = 26.0;
         this.attackTimer = 1.1;
       }
       return;
@@ -1007,24 +1050,24 @@ export class KrampusAI {
       this.attackTimer -= dt;
       const pNum = this.bossPhaseNumber;
 
-      // Phase 3 triggers an immediate reinforcement wave of Shadow Bats!
       if (pNum === 3 && !this.batsSummonedPhase3) {
         this.batsSummonedPhase3 = true;
         callbacks.onSummonBats();
       }
 
-      const swaySpeed = pNum === 3 ? 2.6 : pNum === 2 ? 2.15 : 1.75;
-      const swayX = Math.sin(time * swaySpeed) * 14;
+      const swaySpeed = pNum === 3 ? 2.5 : pNum === 2 ? 2.05 : 1.7;
+      const swaySide = Math.sin(time * swaySpeed) * 14;
+      const distAhead = pNum === 3 ? 23.5 : 27.0;
       const target = new Vector3(
-        sleighPos.x * 0.45 + swayX,
-        Math.max(14.5, Math.min(22.5, sleighPos.y + 2.2 + Math.cos(time * 2.9) * 2.0)),
-        sleighPos.z + (pNum === 3 ? 20.5 : 23.5)
+        sleighPos.x + fwdX * distAhead + rightX * swaySide,
+        Math.max(14.0, Math.min(23.5, sleighPos.y + 2.0 + Math.cos(time * 2.9) * 2.0)),
+        sleighPos.z + fwdZ * distAhead + rightZ * swaySide
       );
-      Vector3.LerpToRef(this.root.position, target, Math.min(1, dt * 4.2), this.root.position);
+      Vector3.LerpToRef(this.root.position, target, Math.min(1, dt * 4.0), this.root.position);
       this.body.position.y = Math.sin(time * 5.2) * 0.4;
       this.body.rotation.z = Math.sin(time * 2.6) * 0.14;
 
-      // Phase 2 & 3: Telegraphed Horizontal Sweeping Hellfire Beam Wall (dive under or climb over!)
+      // Phase 2 & 3: Telegraphed Horizontal Sweeping Hellfire Beam Wall aligned perpendicular to Santa!
       if (pNum >= 2) {
         if (this.beamState === 'idle') {
           this.beamCooldown -= dt;
@@ -1043,7 +1086,8 @@ export class KrampusAI {
           }
         } else if (this.beamState === 'charging') {
           this.beamTimer -= dt;
-          this.beamMesh.position.set(0, this.beamTargetY, sleighPos.z + 10);
+          this.beamMesh.position.set(sleighPos.x + fwdX * 14, this.beamTargetY, sleighPos.z + fwdZ * 14);
+          this.beamMesh.rotation.y = sleighHeading;
           const pulse = 0.2 + Math.abs(Math.sin(time * 24)) * 0.22;
           this.beamMesh.scaling.set(pulse, 1, pulse);
           if (this.beamTimer <= 0) {
@@ -1054,7 +1098,8 @@ export class KrampusAI {
           }
         } else if (this.beamState === 'firing') {
           this.beamTimer -= dt;
-          this.beamMesh.position.set(0, this.beamTargetY, sleighPos.z + 1.5);
+          this.beamMesh.position.set(sleighPos.x + fwdX * 2.0, this.beamTargetY, sleighPos.z + fwdZ * 2.0);
+          this.beamMesh.rotation.y = sleighHeading;
           const thick = 1.15 + Math.sin(time * 45) * 0.22;
           this.beamMesh.scaling.set(thick, 1, thick);
 
@@ -1075,15 +1120,16 @@ export class KrampusAI {
         }
       }
 
-      // Aimed Magma Fireball Volleys (Phase 1: 2-orb spread, Phase 2/3: 3-orb spread!)
+      // 360° Aimed Magma Fireball Volleys intercepting Santa's predicted position!
       if (this.attackTimer <= 0 && this.beamState !== 'firing') {
         this.attackTimer = pNum === 3 ? 1.55 : pNum === 2 ? 1.85 : 2.05;
-        const spawnPos = this.root.position.add(new Vector3(1.6, 2.0, -2.2));
-        const dir = sleighPos.subtract(spawnPos);
-        const travelTime = pNum === 3 ? 0.92 : 1.05;
+        const spawnPos = this.root.position.add(new Vector3(0, 2.0, 0));
+        const travelTime = pNum === 3 ? 0.92 : 1.08;
+        const predicted = sleighPos.add(sleighVel.scale(travelTime * 0.65));
         const spreads = pNum === 1 ? [-5.5, 5.5] : [-9.5, 0, 9.5];
         for (const sx of spreads) {
-          const vel = new Vector3((dir.x + sx) / travelTime, dir.y / travelTime, sleighSpeedZ - 18);
+          const aimPt = new Vector3(predicted.x + rightX * sx, predicted.y, predicted.z + rightZ * sx);
+          const vel = aimPt.subtract(spawnPos).scale(1 / travelTime);
           this.spawnFireball(spawnPos, vel);
         }
       }
@@ -1104,9 +1150,12 @@ export class KrampusAI {
     }
 
     if (this.phase === 'staggered') {
-      // HP broken! Krampus reels helplessly right ahead of Santa — press [E] to Banish Finish!
       this.phaseTimer -= dt;
-      const target = new Vector3(sleighPos.x * 0.7, sleighPos.y + 1.5, sleighPos.z + 15.5);
+      const target = new Vector3(
+        sleighPos.x + fwdX * 18,
+        sleighPos.y + 1.4,
+        sleighPos.z + fwdZ * 18
+      );
       Vector3.LerpToRef(this.root.position, target, Math.min(1, dt * 4.5), this.root.position);
       this.body.rotation.z = Math.sin(time * 18) * 0.25;
       this.body.rotation.y = Math.sin(time * 11) * 0.35;
@@ -1126,7 +1175,8 @@ export class KrampusAI {
     if (this.phase === 'stunned') {
       this.phaseTimer -= dt;
       this.root.position.y += dt * 16;
-      this.root.position.z += dt * 36;
+      this.root.position.x += fwdX * dt * 28;
+      this.root.position.z += fwdZ * dt * 28;
       this.body.rotation.y += dt * 12;
       if (this.phaseTimer <= 0) {
         this.phase = 'dormant';

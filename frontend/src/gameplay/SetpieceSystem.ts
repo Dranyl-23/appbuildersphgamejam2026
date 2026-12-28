@@ -1,6 +1,5 @@
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -8,13 +7,13 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 
 import { GAME_CONFIG } from '../app/GameConfig';
+import type { ModelManager } from '../graphics/ModelManager';
 
 interface AuroraRing {
   root: TransformNode;
   torus: Mesh;
   active: boolean;
   collected: boolean;
-  chainIndex: number;
 }
 
 interface LightningPillar {
@@ -26,7 +25,7 @@ interface LightningPillar {
   active: boolean;
   x: number;
   z: number;
-  timer: number; // counts down telegraph (1.35 -> 0), then strikes (0 -> -0.45)
+  timer: number;
   struck: boolean;
   hitPlayer: boolean;
   grazed: boolean;
@@ -41,15 +40,16 @@ interface PowerUpOrb {
   mat: StandardMaterial;
   kind: PowerUpKind;
   active: boolean;
-  phase: number;
 }
 
 /**
- * Dynamic 3D Setpieces that eliminate repetitive runner pacing:
- * 1. 3D Aurora Boost Ring Slaloms (high/low weaving 3-ring chains rewarding real 3D flight!)
- * 2. Telegraphed Blizzard Lightning Pillars (avoid or Barrel Roll through for Lightning Graze!)
- * 3. Moving Polar Express Bonus Train steaming through the village (drop any gift into the Golden Express Car!)
- * 4. Mid-Air Power-Up Orbs (Overdrive Star -> instant Fever Mode, Cryo Heart -> Sleigh Repair)
+ * Dynamic 360-Degree Barrio Setpieces:
+ * 1. Real 3D PHILIPPINE JEEPNEY (`jeepney.glb`) decked in glowing Christmas lights driving
+ *    continuously around the circular Barrio Plaza loop (`radius = 36m`) — drop ANY gift on it
+ *    for a massive `+1,200 NOCHE BUENA JEEPNEY!` bonus!
+ * 2. 3D Aurora Boost Ring Slalom Curves floating across high/low altitude around the plaza!
+ * 3. Telegraphed Blizzard Lightning Pillars striking ahead of Santa's flight vector!
+ * 4. Mid-Air Power-Up Orbs (Overdrive Star & Repair Heart) hovering above risky spots!
  */
 export class SetpieceSystem {
   private readonly root: TransformNode;
@@ -58,26 +58,27 @@ export class SetpieceSystem {
   private readonly lightningPillars: LightningPillar[] = [];
   private readonly powerUps: PowerUpOrb[] = [];
 
-  // Moving Polar Express Train
-  private readonly trainRoot: TransformNode;
-  private readonly trainTargetBeacon: Mesh;
-  private readonly trainWheelHubs: Mesh[] = [];
-  private trainActive = false;
-  private trainDelivered = false;
-  private trainCooldown = 20;
-  private trainX = -3.5;
-  readonly trainTargetWorldPos = new Vector3(0, 7.5, -999);
+  // Real 3D Noche Buena Philippine Jeepney circling the Plaza Loop!
+  private readonly jeepneyRoot: TransformNode;
+  private readonly jeepneyFallback: TransformNode;
+  private readonly jeepneyBeacon: Mesh;
+  private jeepneyAngle = 0.6;
+  private jeepneyDeliveredCooldown = 0;
+  readonly trainTargetWorldPos = new Vector3(36, 9.6, 0);
 
-  private ringCooldown = 6.5;
+  private ringCooldown = 4.5;
   private ringChainCount = 0;
-  private lightningCooldown = 7.0;
-  private lightningIntensity = 0.4;
-  private powerUpCooldown = 19.0;
+  private lightningCooldown = 6.0;
+  private lightningIntensity = 0.45;
+  private powerUpCooldown = 14.0;
 
-  constructor(private readonly scene: Scene) {
+  constructor(
+    scene: Scene,
+    private readonly models?: ModelManager
+  ) {
     this.root = new TransformNode('setpiecesRoot', scene);
 
-    // 1. Aurora Boost Rings (3-ring slalom pool)
+    // 1. Aurora Boost Rings (3-ring curved 3D slalom!)
     this.ringMat = new StandardMaterial('auroraBoostRingMat', scene);
     this.ringMat.emissiveColor = new Color3(0.28, 0.96, 0.88);
     this.ringMat.diffuseColor = Color3.Black();
@@ -99,10 +100,10 @@ export class SetpieceSystem {
       inner.parent = rRoot;
 
       rRoot.setEnabled(false);
-      this.rings.push({ root: rRoot, torus, active: false, collected: false, chainIndex: i });
+      this.rings.push({ root: rRoot, torus, active: false, collected: false });
     }
 
-    // 2. Telegraphed Blizzard Lightning Pillars (3 concurrent pool)
+    // 2. Telegraphed Blizzard Lightning Pillars
     for (let i = 0; i < 3; i++) {
       const pRoot = new TransformNode(`lightningPillar_${i}`, scene);
       pRoot.parent = this.root;
@@ -115,7 +116,7 @@ export class SetpieceSystem {
 
       const telegraphRing = MeshBuilder.CreateTorus(
         `lTeleRing_${i}`,
-        { diameter: 7.6, thickness: 0.34, tessellation: 22 },
+        { diameter: 7.8, thickness: 0.36, tessellation: 22 },
         scene
       );
       telegraphRing.position.y = 15.5;
@@ -155,7 +156,7 @@ export class SetpieceSystem {
       });
     }
 
-    // 3. Mid-Air Power-Up Orbs (2 pool)
+    // 3. Mid-Air Power-Up Orbs
     for (let i = 0; i < 2; i++) {
       const uRoot = new TransformNode(`powerUpOrb_${i}`, scene);
       uRoot.parent = this.root;
@@ -174,109 +175,48 @@ export class SetpieceSystem {
       ring.parent = uRoot;
 
       uRoot.setEnabled(false);
-      this.powerUps.push({ root: uRoot, core, ring, mat, kind: 'fever_star', active: false, phase: i * 1.9 });
+      this.powerUps.push({ root: uRoot, core, ring, mat, kind: 'fever_star', active: false });
     }
 
-    // 4. Moving Polar Express Bonus Train!
-    const { root: tRoot, beacon: tBeacon, wheels } = this.buildPolarExpressTrain();
-    this.trainRoot = tRoot;
-    this.trainTargetBeacon = tBeacon;
-    this.trainWheelHubs = wheels;
-    this.trainRoot.setEnabled(false);
+    // 4. Real 3D Noche Buena Philippine Jeepney circling the Plaza Loop!
+    this.jeepneyRoot = new TransformNode('nocheBuenaJeepneyRoot', scene);
+    this.jeepneyRoot.parent = this.root;
+
+    this.jeepneyFallback = new TransformNode('jeepneyFallback', scene);
+    this.jeepneyFallback.parent = this.jeepneyRoot;
+    const jFallbackMat = new StandardMaterial('jeepFallbackMat', scene);
+    jFallbackMat.emissiveColor = new Color3(0.9, 0.22, 0.28);
+    const jBox = MeshBuilder.CreateBox('jeepFallbackBox', { width: 3.4, height: 3.2, depth: 9.2 }, scene);
+    jBox.position.y = 1.8;
+    jBox.material = jFallbackMat;
+    jBox.parent = this.jeepneyFallback;
+
+    const beaconMat = new StandardMaterial('jeepneyTargetBeaconMat', scene);
+    beaconMat.emissiveColor = new Color3(1.0, 0.88, 0.28);
+    beaconMat.diffuseColor = Color3.Black();
+    beaconMat.disableLighting = true;
+
+    this.jeepneyBeacon = MeshBuilder.CreateTorus('jeepneyTargetBeacon', { diameter: 5.8, thickness: 0.3, tessellation: 24 }, scene);
+    this.jeepneyBeacon.position.set(0, 6.2, 0);
+    this.jeepneyBeacon.material = beaconMat;
+    this.jeepneyBeacon.parent = this.jeepneyRoot;
 
     this.root.setEnabled(false);
+    void this.hydrateJeepneyModel();
   }
 
-  private buildPolarExpressTrain(): { root: TransformNode; beacon: Mesh; wheels: Mesh[] } {
-    const tRoot = new TransformNode('polarExpressRoot', this.scene);
-    tRoot.parent = this.root;
-
-    const locoMat = new PBRMaterial('expressLocoPbr', this.scene);
-    locoMat.albedoColor = new Color3(0.08, 0.24, 0.18);
-    locoMat.metallic = 0.45;
-    locoMat.roughness = 0.32;
-
-    const crimsonCarMat = new PBRMaterial('expressCarPbr', this.scene);
-    crimsonCarMat.albedoColor = new Color3(0.68, 0.1, 0.16);
-    crimsonCarMat.metallic = 0.35;
-    crimsonCarMat.roughness = 0.34;
-
-    const brassMat = new PBRMaterial('expressBrassPbr', this.scene);
-    brassMat.albedoColor = new Color3(0.95, 0.78, 0.32);
-    brassMat.emissiveColor = new Color3(0.22, 0.15, 0.04);
-    brassMat.metallic = 0.92;
-    brassMat.roughness = 0.2;
-
-    const glowWindowMat = new StandardMaterial('expressWindowMat', this.scene);
-    glowWindowMat.emissiveColor = new Color3(1.0, 0.88, 0.42);
-    glowWindowMat.diffuseColor = Color3.Black();
-    glowWindowMat.disableLighting = true;
-
-    const wheels: Mesh[] = [];
-
-    // Steam Locomotive (Front, z = +14)
-    const boiler = MeshBuilder.CreateCylinder('expressBoiler', { diameter: 3.1, height: 8.2, tessellation: 14 }, this.scene);
-    boiler.rotation.x = Math.PI / 2;
-    boiler.position.set(0, 3.0, 14);
-    boiler.material = locoMat;
-    boiler.parent = tRoot;
-
-    const cab = MeshBuilder.CreateBox('expressCab', { width: 3.6, height: 4.4, depth: 3.8 }, this.scene);
-    cab.position.set(0, 3.4, 8.6);
-    cab.material = crimsonCarMat;
-    cab.parent = tRoot;
-
-    const funnel = MeshBuilder.CreateCylinder('expressFunnel', { diameterTop: 1.25, diameterBottom: 0.8, height: 2.2, tessellation: 10 }, this.scene);
-    funnel.position.set(0, 5.1, 16.5);
-    funnel.material = brassMat;
-    funnel.parent = tRoot;
-
-    const headlight = MeshBuilder.CreateSphere('expressHeadlight', { diameter: 1.1, segments: 10 }, this.scene);
-    headlight.position.set(0, 3.2, 18.2);
-    headlight.material = glowWindowMat;
-    headlight.parent = tRoot;
-
-    // Open Golden Express Gift Flatcar (Center Target, z = 0)
-    const flatcar = MeshBuilder.CreateBox('expressGiftCar', { width: 4.2, height: 1.8, depth: 10.5 }, this.scene);
-    flatcar.position.set(0, 2.2, 0);
-    flatcar.material = brassMat;
-    flatcar.parent = tRoot;
-
-    const targetPad = MeshBuilder.CreateDisc('expressTargetPad', { radius: 2.8, tessellation: 20 }, this.scene);
-    targetPad.rotation.x = Math.PI / 2;
-    targetPad.position.set(0, 3.25, 0);
-    targetPad.material = glowWindowMat;
-    targetPad.parent = tRoot;
-
-    const beacon = MeshBuilder.CreateTorus('expressTargetBeacon', { diameter: 5.4, thickness: 0.28, tessellation: 24 }, this.scene);
-    beacon.position.set(0, 6.4, 0);
-    beacon.material = glowWindowMat;
-    beacon.parent = tRoot;
-
-    // Rear Illuminated Passenger Coach (z = -12)
-    const coach = MeshBuilder.CreateBox('expressCoach', { width: 3.8, height: 3.9, depth: 10.2 }, this.scene);
-    coach.position.set(0, 3.3, -12);
-    coach.material = crimsonCarMat;
-    coach.parent = tRoot;
-
-    const coachStrip = MeshBuilder.CreateBox('expressCoachWindows', { width: 3.92, height: 1.15, depth: 8.4 }, this.scene);
-    coachStrip.position.set(0, 3.8, -12);
-    coachStrip.material = glowWindowMat;
-    coachStrip.parent = tRoot;
-
-    // Wheels along both flanks
-    for (const wz of [-15, -9, -3, 3, 11, 16]) {
-      for (const side of [-1.9, 1.9]) {
-        const wheel = MeshBuilder.CreateCylinder(`expressWheel_${wz}_${side}`, { diameter: 1.5, height: 0.35, tessellation: 10 }, this.scene);
-        wheel.rotation.z = Math.PI / 2;
-        wheel.position.set(side, 0.9, wz);
-        wheel.material = brassMat;
-        wheel.parent = tRoot;
-        wheels.push(wheel);
-      }
+  private async hydrateJeepneyModel(): Promise<void> {
+    if (!this.models) return;
+    const inst = await this.models.instantiateAsync('jeepney', {
+      name: 'glbPhilippineJeepney',
+      targetMaxExtent: 11.5,
+      groundAtY0: true,
+      emissiveTint: [0.14, 0.11, 0.08],
+      parent: this.jeepneyRoot
+    });
+    if (inst) {
+      this.jeepneyFallback.setEnabled(false);
     }
-
-    return { root: tRoot, beacon, wheels };
   }
 
   setVisible(visible: boolean): void {
@@ -285,15 +225,13 @@ export class SetpieceSystem {
 
   reset(lightningIntensity: number): void {
     this.lightningIntensity = lightningIntensity;
-    this.ringCooldown = 4.5;
+    this.ringCooldown = 2.0;
     this.ringChainCount = 0;
     this.lightningCooldown = 5.5;
-    this.powerUpCooldown = 16.0;
-    this.trainActive = false;
-    this.trainDelivered = false;
-    this.trainCooldown = 18.0;
-    this.trainRoot.setEnabled(false);
-    this.trainTargetWorldPos.set(0, 7.5, -999);
+    this.powerUpCooldown = 14.0;
+    this.jeepneyAngle = 0.6;
+    this.jeepneyDeliveredCooldown = 0;
+    this.jeepneyBeacon.isVisible = true;
 
     for (const r of this.rings) {
       r.active = false;
@@ -316,45 +254,53 @@ export class SetpieceSystem {
   }
 
   isExpressTargetAvailable(): boolean {
-    return this.trainActive && !this.trainDelivered;
+    return this.jeepneyDeliveredCooldown <= 0;
   }
 
   markExpressDelivered(): void {
-    this.trainDelivered = true;
-    this.trainTargetBeacon.isVisible = false;
+    this.jeepneyDeliveredCooldown = 16.0;
+    this.jeepneyBeacon.isVisible = false;
   }
 
-  private spawnAuroraRingSlalom(sleighPos: Vector3): void {
+  getActiveRingPositions(): Vector3[] {
+    return this.rings.filter((r) => r.active).map((r) => r.root.position);
+  }
+
+  private spawnAuroraRingSlalom(sleighPos: Vector3, heading: number): void {
     this.ringChainCount = 0;
-    const startX = (Math.random() - 0.5) * 26;
-    const dir = startX > 0 ? -1 : 1;
-    const yPattern = [21.2, 13.0, 18.2]; // High -> Low Dive -> Mid Climb (true 3D flight!)
+    // Curve a 3-ring slalom around the circular plaza ahead of Santa!
+    const baseAngle = Math.atan2(sleighPos.z, sleighPos.x);
+    const orbitDir = Math.sin(heading - baseAngle) >= 0 ? 1 : -1;
+    const yPattern = [21.0, 12.8, 17.8];
+    const baseR = 46;
     for (let i = 0; i < this.rings.length; i++) {
       const r = this.rings[i];
-      const rx = Math.max(-22, Math.min(22, startX + dir * i * 11.5));
-      const ry = yPattern[i];
-      const rz = sleighPos.z + 78 + i * 44;
-      r.root.position.set(rx, ry, rz);
+      const ang = baseAngle + orbitDir * (0.48 + i * 0.42);
+      const rad = baseR + (i === 1 ? -10 : 8);
+      const rx = Math.cos(ang) * rad;
+      const rz = Math.sin(ang) * rad;
+      r.root.position.set(rx, yPattern[i], rz);
+      // Orient ring perpendicular to the circular tangent!
+      r.root.rotation.y = -ang;
       r.active = true;
       r.collected = false;
       r.root.setEnabled(true);
     }
   }
 
-  private spawnLightningPillar(sleighPos: Vector3, sleighVelZ: number): void {
+  private spawnLightningPillar(sleighPos: Vector3, sleighVel: Vector3): void {
     const slot = this.lightningPillars.find((p) => !p.active);
     if (!slot) return;
-    // Lead ahead of Santa's predicted position so player has 1.35s to weave or Barrel Roll!
-    const leadZ = sleighPos.z + sleighVelZ * 1.45 + 6;
-    const targetX = Math.max(-24, Math.min(24, sleighPos.x + (Math.random() - 0.5) * 16));
+    const leadX = Math.max(-96, Math.min(96, sleighPos.x + sleighVel.x * 1.35 + (Math.random() - 0.5) * 14));
+    const leadZ = Math.max(-96, Math.min(96, sleighPos.z + sleighVel.z * 1.35 + (Math.random() - 0.5) * 14));
     slot.active = true;
-    slot.x = targetX;
+    slot.x = leadX;
     slot.z = leadZ;
     slot.timer = 1.35;
     slot.struck = false;
     slot.hitPlayer = false;
     slot.grazed = false;
-    slot.root.position.set(targetX, 0, leadZ);
+    slot.root.position.set(leadX, 0, leadZ);
     slot.boltMesh.isVisible = false;
     slot.telegraphRing.isVisible = true;
     slot.telegraphRing.scaling.setAll(1.4);
@@ -362,7 +308,7 @@ export class SetpieceSystem {
     slot.root.setEnabled(true);
   }
 
-  private spawnPowerUp(sleighPos: Vector3, needsHeart: boolean): void {
+  private spawnPowerUp(needsHeart: boolean): void {
     const slot = this.powerUps.find((u) => !u.active);
     if (!slot) return;
     slot.active = true;
@@ -372,9 +318,10 @@ export class SetpieceSystem {
     } else {
       slot.mat.emissiveColor.set(0.28, 0.96, 0.56);
     }
-    const x = (Math.random() - 0.5) * 34;
-    const y = Math.random() < 0.5 ? 12.6 : 21.8; // High-skill risk/reward altitude!
-    slot.root.position.set(x, y, sleighPos.z + 102);
+    const ang = Math.random() * Math.PI * 2;
+    const rad = 24 + Math.random() * 52;
+    const y = Math.random() < 0.5 ? 13.0 : 21.6;
+    slot.root.position.set(Math.cos(ang) * rad, y, Math.sin(ang) * rad);
     slot.root.setEnabled(true);
   }
 
@@ -382,7 +329,8 @@ export class SetpieceSystem {
     dt: number,
     time: number,
     sleighPos: Vector3,
-    sleighVelZ: number,
+    sleighVel: Vector3,
+    sleighHeading: number,
     needsHeart: boolean,
     callbacks: {
       onRingPassed: (chainCount: number, pos: Vector3) => void;
@@ -393,24 +341,40 @@ export class SetpieceSystem {
       onTrainArrive: () => void;
     }
   ): void {
-    // 1. Aurora Boost Ring Slaloms
+    // 1. Real 3D Noche Buena Philippine Jeepney cruising continuously around the Plaza Loop (r = 36m)!
+    const loopR = 36;
+    this.jeepneyAngle += dt * 0.34;
+    const jx = Math.cos(this.jeepneyAngle) * loopR;
+    const jz = Math.sin(this.jeepneyAngle) * loopR;
+    this.jeepneyRoot.position.set(jx, 0.16, jz);
+    // Tangent direction along counter-clockwise circle: (-sin, cos)
+    this.jeepneyRoot.rotation.y = Math.atan2(-Math.sin(this.jeepneyAngle), Math.cos(this.jeepneyAngle));
+    this.trainTargetWorldPos.set(jx, 9.6, jz);
+
+    if (this.jeepneyDeliveredCooldown > 0) {
+      this.jeepneyDeliveredCooldown = Math.max(0, this.jeepneyDeliveredCooldown - dt);
+      if (this.jeepneyDeliveredCooldown <= 0) {
+        this.jeepneyBeacon.isVisible = true;
+        callbacks.onTrainArrive();
+      }
+    } else {
+      this.jeepneyBeacon.rotation.y += dt * 3.0;
+      this.jeepneyBeacon.position.y = 6.2 + Math.sin(time * 5.2) * 0.45;
+    }
+
+    // 2. Aurora Boost Ring Slaloms
     const anyRingActive = this.rings.some((r) => r.active);
     if (!anyRingActive) {
       this.ringCooldown -= dt;
       if (this.ringCooldown <= 0) {
-        this.ringCooldown = 14.5;
-        this.spawnAuroraRingSlalom(sleighPos);
+        this.ringCooldown = 11.5;
+        this.spawnAuroraRingSlalom(sleighPos, sleighHeading);
       }
     } else {
       for (const r of this.rings) {
         if (!r.active) continue;
         r.torus.rotation.z += dt * 1.9;
-        if (r.root.position.z < sleighPos.z - 8) {
-          r.active = false;
-          r.root.setEnabled(false);
-          continue;
-        }
-        if (!r.collected && Vector3.Distance(sleighPos, r.root.position) <= 5.2) {
+        if (!r.collected && Vector3.Distance(sleighPos, r.root.position) <= 5.8) {
           r.collected = true;
           r.active = false;
           r.root.setEnabled(false);
@@ -420,12 +384,12 @@ export class SetpieceSystem {
       }
     }
 
-    // 2. Telegraphed Blizzard Lightning Pillars
+    // 3. Telegraphed Blizzard Lightning Pillars
     if (this.lightningIntensity > 0.05) {
       this.lightningCooldown -= dt;
       if (this.lightningCooldown <= 0) {
-        this.lightningCooldown = Math.max(2.6, 7.2 - this.lightningIntensity * 4.2);
-        this.spawnLightningPillar(sleighPos, sleighVelZ);
+        this.lightningCooldown = Math.max(2.8, 7.4 - this.lightningIntensity * 4.2);
+        this.spawnLightningPillar(sleighPos, sleighVel);
       }
     }
     for (const p of this.lightningPillars) {
@@ -434,7 +398,6 @@ export class SetpieceSystem {
       p.telegraphRing.rotation.y += dt * 4.5;
 
       if (p.timer > 0) {
-        // Rising urgency telegraph: ring shrinks & shifts electric white-crimson right before strike!
         const frac = p.timer / 1.35;
         p.telegraphRing.scaling.setAll(0.75 + frac * 0.85);
         p.telegraphRing.position.y = sleighPos.y;
@@ -445,14 +408,13 @@ export class SetpieceSystem {
         p.telegraphRing.isVisible = false;
         callbacks.onLightningStrike();
       } else {
-        // Active strike window (0.42s)
         const pulse = 0.8 + Math.sin(time * 60) * 0.25;
         p.boltMesh.scaling.set(pulse, 1, pulse);
         const horizDist = Math.hypot(sleighPos.x - p.x, sleighPos.z - p.z);
-        if (!p.hitPlayer && horizDist < 3.2) {
+        if (!p.hitPlayer && horizDist < 3.4) {
           p.hitPlayer = true;
           callbacks.onLightningHitPlayer();
-        } else if (!p.hitPlayer && !p.grazed && horizDist < GAME_CONFIG.combat.grazeRadius + 1.2) {
+        } else if (!p.hitPlayer && !p.grazed && horizDist < GAME_CONFIG.combat.grazeRadius + 1.4) {
           p.grazed = true;
           callbacks.onLightningGrazed();
         }
@@ -464,11 +426,11 @@ export class SetpieceSystem {
       }
     }
 
-    // 3. Mid-Air Power-Up Orbs
+    // 4. Mid-Air Power-Up Orbs
     this.powerUpCooldown -= dt;
     if (this.powerUpCooldown <= 0) {
-      this.powerUpCooldown = 21.0;
-      this.spawnPowerUp(sleighPos, needsHeart);
+      this.powerUpCooldown = 19.0;
+      this.spawnPowerUp(needsHeart);
     }
     for (const u of this.powerUps) {
       if (!u.active) continue;
@@ -476,44 +438,10 @@ export class SetpieceSystem {
       u.core.rotation.x += dt * 1.9;
       u.ring.rotation.x += dt * 2.5;
       u.ring.rotation.y -= dt * 2.1;
-      if (u.root.position.z < sleighPos.z - 7) {
-        u.active = false;
-        u.root.setEnabled(false);
-        continue;
-      }
-      if (Vector3.Distance(sleighPos, u.root.position) <= 4.6) {
+      if (Vector3.Distance(sleighPos, u.root.position) <= 5.2) {
         u.active = false;
         u.root.setEnabled(false);
         callbacks.onPowerUpCollected(u.kind);
-      }
-    }
-
-    // 4. Moving Polar Express Bonus Train
-    if (!this.trainActive) {
-      this.trainCooldown -= dt;
-      if (this.trainCooldown <= 0) {
-        this.trainActive = true;
-        this.trainDelivered = false;
-        this.trainX = Math.random() < 0.5 ? -3.5 : 10.5;
-        this.trainRoot.position.set(this.trainX, 0.25, sleighPos.z + 110);
-        this.trainTargetBeacon.isVisible = true;
-        this.trainRoot.setEnabled(true);
-        callbacks.onTrainArrive();
-      }
-    } else {
-      // Train steams smoothly forward at 18 m/s so Santa overtakes it across ~6 seconds!
-      this.trainRoot.position.z += 18 * dt;
-      this.trainTargetWorldPos.set(this.trainX, 9.6, this.trainRoot.position.z);
-      this.trainTargetBeacon.rotation.y += dt * 3.0;
-      this.trainTargetBeacon.position.y = 6.5 + Math.sin(time * 5.2) * 0.45;
-      for (const w of this.trainWheelHubs) {
-        w.rotation.x += dt * 9.5;
-      }
-      if (this.trainRoot.position.z < sleighPos.z - 28) {
-        this.trainActive = false;
-        this.trainRoot.setEnabled(false);
-        this.trainTargetWorldPos.set(0, 7.5, -999);
-        this.trainCooldown = 26.0;
       }
     }
   }
